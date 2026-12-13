@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="244" viewBox="0 0 1000 244" role="img" aria-labelledby="title description">
+  <title id="title">Personal Finance Tracker</title>
+  <desc id="description">A €200 transfer from checking to savings adds up to €0 spent.</desc>
+  <style>
+    .ink { fill: #162f36 }
+    .accent { fill: #096551 }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f0f7f6 }
+      .accent { fill: #78ebba }
+    }
+  </style>
+  <defs>
+    <linearGradient id="wash" x2="1" y2=".35">
+      <stop stop-color="#47868c" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#23af86" stop-opacity=".2"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1000" height="244" rx="14"/></clipPath>
+    <pattern id="waves" width="120" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+      <path d="M0 4.5Q30 -2 60 4.5T120 4.5" fill="none" stroke="#52c69d"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#frame)" font-family="Segoe UI, Arial, sans-serif">
+    <rect width="1000" height="244" fill="url(#wash)"/>
+    <circle cx="850" cy="142" r="330" fill="url(#waves)" opacity=".23"/>
+    <g class="ink" font-size="47" font-weight="700">
+      <text x="44" y="82">Personal Finance</text>
+      <text x="44" y="136">Tracker</text>
+    </g>
+    <text class="accent" x="46" y="195" font-size="23">One view of my spending across accounts</text>
+    <g transform="translate(572 29) rotate(-7 113 69)" fill="#f3fffb">
+      <rect width="226" height="138" rx="16" fill="#103f40"/>
+      <text x="21" y="39" font-size="20">Checking</text>
+      <text x="19" y="98" font-size="36" font-weight="700">−€200</text>
+      <path d="M163 40l19-19m-15 0h15v15" fill="none" stroke="#83e4c4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(723 80) rotate(6 113 69)" fill="#123d34">
+      <rect width="226" height="138" rx="16" fill="#b3efda" stroke="#29886c"/>
+      <text x="21" y="39" font-size="20">Savings</text>
+      <text x="19" y="98" font-size="36" font-weight="700">+€200</text>
+      <path d="M201 21l-19 19m15 0h-15V25" fill="none" stroke="#13674d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
