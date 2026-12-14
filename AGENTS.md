@@ -1,0 +1,10 @@
+# Personal Finance Tracker
+
+A local Next.js App Router application with strict TypeScript and SQLite. The only route is `/`, a setup check. Run both development and production servers on loopback. Keep the interface in Spanish and repository documentation in English.
+
+- Use `src/app/` for pages and route handlers, `src/server/` for private configuration and storage, and `src/server/database/schema.ts` for Drizzle tables. Mark server entry points with `server-only`.
+- Use `npm run db:generate` for schema changes. Review SQL and snapshots in `drizzle/`. Test migrations against disposable storage. Never reset or push schema changes directly to a live personal database.
+- Keep PEM files, statements, databases, session data and real financial records outside the repository. Never expose them in logs, URLs, fixtures, screenshots, client props or public environment variables. Use synthetic data for tests.
+- Keep bank access read-only. Exclude transfers between owned accounts from income and expenses. Preserve ambiguous matches for review.
+
+Use the Node version in `.node-version` and install with `npm ci`. Before handoff, run `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` and `npm run build`. Keep the Git hooks enabled.
