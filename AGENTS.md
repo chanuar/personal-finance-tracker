@@ -4,6 +4,8 @@ A local Next.js App Router application with strict TypeScript and SQLite. The on
 
 - Use `src/app/` for pages and route handlers, `src/server/` for private configuration and storage, and `src/server/database/schema.ts` for Drizzle tables. Mark server entry points with `server-only`.
 - Use `npm run db:generate` for schema changes. Review SQL and snapshots in `drizzle/`. Test migrations against disposable storage. Never reset or push schema changes directly to a live personal database.
+- Keep transaction sources separate from manual edits. Use integer minor units. When rebuilding tables, preserve the SQLite triggers in `drizzle/0001_transaction_link_guards.sql` and run the integration suite.
+- Keep `npm run statement` read-only by default. Test `--apply` against disposable storage. Use `src/server/statements/` for PDF processing. Never log document text, filenames or account identifiers.
 - Keep PEM files, statements, databases, session data and real financial records outside the repository. Never expose them in logs, URLs, fixtures, screenshots, client props or public environment variables. Use synthetic data for tests.
 - Keep bank access read-only. Exclude transfers between owned accounts from income and expenses. Preserve ambiguous matches for review.
 
