@@ -1,1 +1,2 @@
-npm run typecheck && npm test
+node scripts/check-git.js push
+npm run check

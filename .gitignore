@@ -14,6 +14,11 @@ next-env.d.ts
 *.p12
 *.pfx
 *.crt
+*.der
+*.p8
+*.jks
+*.keystore
+*.backup
 *.sqlite*
 *.db
 *.db-*
