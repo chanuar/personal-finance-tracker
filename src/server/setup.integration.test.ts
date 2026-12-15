@@ -1,0 +1,91 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import Home from '../app/page';
+import { openDatabase } from './database/client';
+import { getSetupStatus } from './setup';
+import { storagePaths } from './storage';
+
+vi.mock('server-only', () => ({}));
+
+let root: string;
+const id = '00000000-0000-4000-8000-000000000000';
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'finance-test-'));
+  vi.stubEnv('LOCALAPPDATA', root);
+  vi.stubEnv('ENABLE_BANKING_APP_ID', id);
+  vi.stubEnv('ENABLE_BANKING_REDIRECT_URL', 'https://localhost:3000/callback');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('rejects relative storage and storage inside the project', () => {
+  for (const base of ['data', process.cwd()]) {
+    vi.stubEnv('LOCALAPPDATA', base);
+    expect(storagePaths).toThrow('outside the project');
+  }
+});
+
+test('rejects a directory link back to the repository before opening SQLite', () => {
+  symlinkSync(process.cwd(), join(root, 'PersonalFinanceTracker'), 'junction');
+  expect(storagePaths).toThrow('outside the project');
+});
+
+test('does not follow a redirected key directory', () => {
+  const { keys } = storagePaths();
+  symlinkSync(root, keys, 'junction');
+  expect(getSetupStatus).toThrow('symbolic links');
+});
+
+test('preserves existing rows across setup checks and enforces foreign keys on reopen', () => {
+  const { database } = storagePaths();
+  const first = openDatabase(database);
+  try {
+    first.$client.exec(
+      'CREATE TABLE parent (id INTEGER PRIMARY KEY); INSERT INTO parent VALUES (1); CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))',
+    );
+  } finally {
+    first.$client.close();
+  }
+  getSetupStatus();
+  const reopened = openDatabase(database);
+  try {
+    expect(reopened.$client.prepare('SELECT id FROM parent').all()).toEqual([{ id: 1 }]);
+    expect(() => reopened.$client.exec('INSERT INTO child VALUES (2)')).toThrow(/foreign key/i);
+  } finally {
+    reopened.$client.close();
+  }
+});
+
+test('counts only regular PEM files and renders status without private data', () => {
+  const { keys } = storagePaths();
+  expect(renderToStaticMarkup(Home())).toContain('Falta el PEM');
+  mkdirSync(join(keys, 'directory.pem'));
+  writeFileSync(join(keys, 'another.pem.bak'), '');
+  writeFileSync(join(keys, 'synthetic.PEM'), 'synthetic-key-content');
+  const html = renderToStaticMarkup(Home());
+  expect(html).toContain('Detectado');
+  expect(html).toContain('Detectada');
+  for (const value of [id, root, 'synthetic.PEM', 'synthetic-key-content']) {
+    expect(html).not.toContain(value);
+  }
+  writeFileSync(join(keys, 'second.pem'), '');
+  expect(renderToStaticMarkup(Home())).toContain('Hay varios PEM');
+});
+
+test('reports unreadable SQLite data without overwriting it or exposing the path', () => {
+  const { database } = storagePaths();
+  const original = 'invalid database'.repeat(100);
+  writeFileSync(database, original);
+  const html = renderToStaticMarkup(Home());
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain('Disponible');
+  expect(html).not.toContain(root);
+  expect(readFileSync(database, 'utf8')).toBe(original);
+});

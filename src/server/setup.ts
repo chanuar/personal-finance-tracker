@@ -5,12 +5,18 @@ import { sql } from 'drizzle-orm';
 import { openDatabase } from './database/client';
 import { storagePaths } from './storage';
 
-export function getSetupStatus() {
-  const appId = process.env.ENABLE_BANKING_APP_ID ?? '';
-  const configured =
-    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(appId) &&
-    process.env.ENABLE_BANKING_REDIRECT_URL === 'https://localhost:3000/callback';
+export function isBankingConfigured(appId?: string, redirectUrl?: string) {
+  return (
+    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(appId ?? '') &&
+    redirectUrl === 'https://localhost:3000/callback'
+  );
+}
 
+export function getSetupStatus() {
+  const configured = isBankingConfigured(
+    process.env.ENABLE_BANKING_APP_ID,
+    process.env.ENABLE_BANKING_REDIRECT_URL,
+  );
   const { database, keys, statements } = storagePaths();
   for (const dir of [keys, statements]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
