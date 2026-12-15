@@ -15,6 +15,13 @@
       "when": 1797369927215,
       "tag": "0001_transaction_link_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797370374542,
+      "tag": "0002_statement_account_identity",
+      "breakpoints": true
     }
   ]
 }

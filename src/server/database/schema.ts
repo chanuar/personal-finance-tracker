@@ -52,10 +52,12 @@ export const accounts = sqliteTable(
       .references(() => banks.id),
     name: text().notNull(),
     currency: text().notNull(),
+    ibanHash: text('iban_hash'),
   },
   (t) => [
     unique().on(t.id, t.bankId),
     unique().on(t.id, t.currency),
+    unique().on(t.bankId, t.currency, t.ibanHash),
     check('account_currency', sql`${t.currency} glob '[A-Z][A-Z][A-Z]'`),
   ],
 );
