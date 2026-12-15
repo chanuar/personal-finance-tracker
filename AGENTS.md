@@ -7,4 +7,6 @@ A local Next.js App Router application with strict TypeScript and SQLite. The on
 - Keep PEM files, statements, databases, session data and real financial records outside the repository. Never expose them in logs, URLs, fixtures, screenshots, client props or public environment variables. Use synthetic data for tests.
 - Keep bank access read-only. Exclude transfers between owned accounts from income and expenses. Preserve ambiguous matches for review.
 
-Use the Node version in `.node-version` and install with `npm ci`. Before handoff, run `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` and `npm run build`. Keep the Git hooks enabled.
+Use the Node version in `.node-version` and install with `npm ci`. Run `npm run check` and `npm run build` before handoff. Run `npm audit` and `npm outdated` when changing dependencies. Keep the Git hooks enabled.
+
+Write focused `*.unit.test.ts` tests for rules and `*.integration.test.ts` tests for behavior across boundaries. Avoid comments that repeat the code. Keep each commit focused and use an English Conventional Commit subject of at most 72 characters.

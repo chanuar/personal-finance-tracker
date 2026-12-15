@@ -37,12 +37,14 @@ To check the banking configuration, copy `.env.example` to `.env.local` and fill
 
 Edit `src/server/database/schema.ts`, run `npm run db:generate` and review the generated files in `drizzle/`. Apply reviewed migrations with `npm run db:migrate`. The initial schema has no financial tables.
 
-```sh
-npm run lint
-npm run format:check
-npm run typecheck
-npm test
-npm run build
-```
+Run `npm run check` for formatting, lint, types and all tests. Run `npm run build` for the production build.
+
+- `npm run test:unit` validates the banking configuration.
+- `npm run test:integration` exercises temporary Git repositories, SQLite databases and the rendered setup page with synthetic data.
+- `npm run check:history` checks the commits available locally for message format, private files and common credential patterns.
+
+The pre-commit hook checks the staged files and runs ESLint and Prettier. Use a short English [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) subject such as `fix(db): preserve account history`. The commit hook checks the format and the 72-character limit. The pre-push hook checks each outgoing commit and runs `npm run check`.
+
+Review the staged diff yourself. Pattern checks can miss secrets. Keep real credentials out of examples and tests.
 
 </details>
