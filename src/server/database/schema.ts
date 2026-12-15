@@ -1,1 +1,237 @@
-export {};
+import { sql } from 'drizzle-orm';
+import {
+  type AnySQLiteColumn,
+  check,
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  unique,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
+
+const minorUnits = (column: AnySQLiteColumn) =>
+  sql`typeof(${column}) = 'integer' and ${column} between -9007199254740991 and 9007199254740991`;
+
+const calendarDate = (column: AnySQLiteColumn) => sql`date(${column}, '+0 days') is ${column}`;
+
+export const banks = sqliteTable(
+  'banks',
+  {
+    id: integer().primaryKey(),
+    name: text().notNull(),
+    country: text().notNull(),
+  },
+  (t) => [
+    unique().on(t.country, t.name),
+    check('bank_country', sql`${t.country} glob '[A-Z][A-Z]'`),
+  ],
+);
+
+export const connections = sqliteTable(
+  'connections',
+  {
+    id: integer().primaryKey(),
+    bankId: integer('bank_id')
+      .notNull()
+      .references(() => banks.id),
+    validUntil: integer('valid_until', { mode: 'timestamp_ms' }).notNull(),
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [unique().on(t.id, t.bankId)],
+);
+
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: integer().primaryKey(),
+    bankId: integer('bank_id')
+      .notNull()
+      .references(() => banks.id),
+    name: text().notNull(),
+    currency: text().notNull(),
+  },
+  (t) => [
+    unique().on(t.id, t.bankId),
+    unique().on(t.id, t.currency),
+    check('account_currency', sql`${t.currency} glob '[A-Z][A-Z][A-Z]'`),
+  ],
+);
+
+export const accountConnections = sqliteTable(
+  'account_connections',
+  {
+    accountId: integer('account_id').notNull(),
+    connectionId: integer('connection_id').notNull(),
+    bankId: integer('bank_id').notNull(),
+    providerAccountId: text('provider_account_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.accountId, t.connectionId] }),
+    unique().on(t.connectionId, t.providerAccountId),
+    foreignKey({
+      columns: [t.accountId, t.bankId],
+      foreignColumns: [accounts.id, accounts.bankId],
+    }),
+    foreignKey({
+      columns: [t.connectionId, t.bankId],
+      foreignColumns: [connections.id, connections.bankId],
+    }),
+  ],
+);
+
+export const balances = sqliteTable(
+  'balances',
+  {
+    accountId: integer('account_id').notNull(),
+    currency: text().notNull(),
+    kind: text().notNull(),
+    capturedAt: integer('captured_at', { mode: 'timestamp_ms' }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.accountId, t.capturedAt, t.kind] }),
+    foreignKey({
+      columns: [t.accountId, t.currency],
+      foreignColumns: [accounts.id, accounts.currency],
+    }),
+    check('balance_minor_units', minorUnits(t.amountMinor)),
+  ],
+);
+
+export const categories = sqliteTable('categories', {
+  id: integer().primaryKey(),
+  name: text().notNull().unique(),
+});
+
+export const statementImports = sqliteTable(
+  'statement_imports',
+  {
+    id: integer().primaryKey(),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    fileHash: text('file_hash').notNull(),
+    importedAt: integer('imported_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [
+    unique().on(t.accountId, t.fileHash),
+    unique().on(t.id, t.accountId),
+    check(
+      'statement_sha256',
+      sql`length(${t.fileHash}) = 64 and ${t.fileHash} not glob '*[^a-f0-9]*'`,
+    ),
+  ],
+);
+
+function postingFields() {
+  return {
+    accountId: integer('account_id').notNull(),
+    currency: text().notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    bookingDate: text('booking_date'),
+    operationDate: text('operation_date'),
+    status: text({ enum: ['pending', 'booked', 'cancelled'] }).notNull(),
+    description: text(),
+    counterparty: text(),
+  };
+}
+
+function postingChecks(t: Record<keyof ReturnType<typeof postingFields>, AnySQLiteColumn>) {
+  return [
+    check('minor_units', minorUnits(t.amountMinor)),
+    check('posting_status', sql`${t.status} in ('pending','booked','cancelled')`),
+    check('booking_date', calendarDate(t.bookingDate)),
+    check('operation_date', calendarDate(t.operationDate)),
+    check(
+      'posting_date',
+      sql`${t.bookingDate} is not null or (${t.status} <> 'booked' and ${t.operationDate} is not null)`,
+    ),
+  ];
+}
+
+export const transactions = sqliteTable(
+  'transactions',
+  {
+    id: integer().primaryKey(),
+    ...postingFields(),
+    categoryId: integer('category_id').references(() => categories.id),
+    categoryOrigin: text('category_origin', { enum: ['manual', 'rule'] }),
+    note: text(),
+  },
+  (t) => [
+    ...postingChecks(t),
+    unique().on(t.id, t.accountId, t.currency),
+    foreignKey({
+      columns: [t.accountId, t.currency],
+      foreignColumns: [accounts.id, accounts.currency],
+    }),
+    check(
+      'category_origin',
+      sql`(${t.categoryId} is null and ${t.categoryOrigin} is null) or
+    (${t.categoryId} is not null and ${t.categoryOrigin} is not null and ${t.categoryOrigin} in ('manual','rule'))`,
+    ),
+    index('account_history').on(t.accountId, t.bookingDate),
+  ],
+);
+
+export const transactionSources = sqliteTable(
+  'transaction_sources',
+  {
+    id: integer().primaryKey(),
+    ...postingFields(),
+    transactionId: integer('transaction_id'),
+    connectionId: integer('connection_id'),
+    statementId: integer('statement_id'),
+    sourceKey: text('source_key').notNull(),
+  },
+  (t) => [
+    ...postingChecks(t),
+    foreignKey({
+      columns: [t.accountId, t.currency],
+      foreignColumns: [accounts.id, accounts.currency],
+    }),
+    foreignKey({
+      columns: [t.transactionId, t.accountId, t.currency],
+      foreignColumns: [transactions.id, transactions.accountId, transactions.currency],
+    }),
+    foreignKey({
+      columns: [t.accountId, t.connectionId],
+      foreignColumns: [accountConnections.accountId, accountConnections.connectionId],
+    }),
+    foreignKey({
+      columns: [t.statementId, t.accountId],
+      foreignColumns: [statementImports.id, statementImports.accountId],
+    }),
+    check('one_source', sql`(${t.connectionId} is null) <> (${t.statementId} is null)`),
+    check('source_key', sql`length(trim(${t.sourceKey})) > 0`),
+    unique().on(t.statementId, t.sourceKey),
+    uniqueIndex('bank_movement')
+      .on(t.accountId, t.sourceKey)
+      .where(sql`${t.connectionId} is not null`),
+    index('movement_sources').on(t.transactionId),
+  ],
+);
+
+export const transactionLinks = sqliteTable(
+  'transaction_links',
+  {
+    debitId: integer('debit_id')
+      .notNull()
+      .references(() => transactions.id),
+    creditId: integer('credit_id')
+      .notNull()
+      .references(() => transactions.id),
+    kind: text({ enum: ['transfer', 'reimbursement'] }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.debitId, t.creditId] }),
+    index('credit_links').on(t.creditId),
+    check('distinct_movements', sql`${t.debitId} <> ${t.creditId}`),
+    check('link_kind', sql`${t.kind} in ('transfer','reimbursement')`),
+    check('link_amount', sql`${minorUnits(t.amountMinor)} and ${t.amountMinor} > 0`),
+  ],
+);
