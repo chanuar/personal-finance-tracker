@@ -30,6 +30,12 @@ export const banks = sqliteTable(
   ],
 );
 
+export const consentAttempts = sqliteTable('consent_attempts', {
+  stateHash: text('state_hash').primaryKey(),
+  bank: text().notNull(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
 export const connections = sqliteTable(
   'connections',
   {
@@ -39,6 +45,9 @@ export const connections = sqliteTable(
       .references(() => banks.id),
     validUntil: integer('valid_until', { mode: 'timestamp_ms' }).notNull(),
     revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+    sessionId: text('session_id').unique(),
+    attemptedAt: integer('attempted_at', { mode: 'timestamp_ms' }),
+    syncedAt: integer('synced_at', { mode: 'timestamp_ms' }),
   },
   (t) => [unique().on(t.id, t.bankId)],
 );
@@ -53,11 +62,13 @@ export const accounts = sqliteTable(
     name: text().notNull(),
     currency: text().notNull(),
     ibanHash: text('iban_hash'),
+    providerHash: text('provider_hash'),
   },
   (t) => [
     unique().on(t.id, t.bankId),
     unique().on(t.id, t.currency),
     unique().on(t.bankId, t.currency, t.ibanHash),
+    unique().on(t.bankId, t.currency, t.providerHash),
     check('account_currency', sql`${t.currency} glob '[A-Z][A-Z][A-Z]'`),
   ],
 );
