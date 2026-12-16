@@ -12,6 +12,12 @@ export function isBankingConfigured(appId?: string, redirectUrl?: string) {
   );
 }
 
+export function pemFiles(keys: string) {
+  return readdirSync(keys, { withFileTypes: true }).filter(
+    (file) => file.isFile() && /\.pem$/i.test(file.name),
+  );
+}
+
 export function getSetupStatus() {
   const configured = isBankingConfigured(
     process.env.ENABLE_BANKING_APP_ID,
@@ -21,9 +27,7 @@ export function getSetupStatus() {
   for (const dir of [keys, statements]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
-  const keyCount = readdirSync(keys, { withFileTypes: true }).filter(
-    (file) => file.isFile() && /\.pem$/i.test(file.name),
-  ).length;
+  const keyCount = pemFiles(keys).length;
 
   const db = openDatabase(database);
   try {
