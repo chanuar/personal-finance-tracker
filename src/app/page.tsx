@@ -1,8 +1,11 @@
 import { getSetupStatus } from '../server/setup';
+import Banking from './banking';
 
 export const dynamic = 'force-dynamic';
 
-export default function Home() {
+export default function Home({
+  searchParams,
+}: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   let status;
   try {
     status = getSetupStatus();
@@ -27,7 +30,7 @@ export default function Home() {
         Personal Finance Tracker
       </header>
       <h1>Configuración local</h1>
-      <p>Esta comprobación se realiza en tu equipo. No se envían datos al banco.</p>
+      <p>La comprobación de archivos y de SQLite se realiza en tu equipo.</p>
       {status ? (
         <dl>
           <div>
@@ -62,6 +65,9 @@ export default function Home() {
           Volver a comprobar
         </button>
       </form>
+      {process.env.LOCAL_BANK_HTTPS === '1' && status?.configured && status.keyCount === 1 && (
+        <Banking searchParams={searchParams} />
+      )}
     </>
   );
 }
