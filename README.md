@@ -6,7 +6,7 @@ Me too! So I'm building a small app to find out.
 
 I want to see how much I spent this month across all my accounts. Moving €200 from checking to savings should add **€0** to that total.
 
-The first screen checks local SQLite storage and the configuration for [Enable Banking](https://enablebanking.com/accounts-api/). The command line can import Spanish Trade Republic statements. Live bank sync is still in development.
+The app stores records locally in SQLite. It can import Spanish Trade Republic statements and request read-only account access through [Enable Banking](https://enablebanking.com/accounts-api/). Live sync is still being validated.
 
 ## Run locally
 
@@ -27,8 +27,32 @@ On Windows the app uses `%LOCALAPPDATA%\PersonalFinanceTracker`. On other system
 - `finance.sqlite` stores the local database.
 - `keys/` holds one private RSA key in PEM format. The setup page only checks for the file.
 - `statements/` holds local PDF statements.
+- `tls/` holds the localhost certificate and its private key.
 
-To check the banking configuration, copy `.env.example` to `.env.local` and fill in the application ID. The HTTPS callback is reserved for the future consent flow. Keep the private key and financial data outside the repository.
+To check the banking configuration, copy `.env.example` to `.env.local` and fill in the application ID. Keep the private keys and financial data outside the repository. The SQLite file contains session identifiers and financial records in plaintext. Protect it and any backups.
+
+</details>
+
+<details>
+<summary>Connect a bank locally</summary>
+
+Use an active [Enable Banking application](https://enablebanking.com/docs/api/quick-start/) with restricted production access to your own accounts, AIS enabled and `https://localhost:3000/callback` registered. Only the server signs API requests. Bank requests pass through Enable Banking.
+
+Stop the development server first. Use a trusted localhost certificate. For example, with [mkcert](https://github.com/FiloSottile/mkcert) on Windows, run the following in PowerShell. The installation adds a trusted local authority. Protect its private key and never share it.
+
+```powershell
+$tls = Join-Path $env:LOCALAPPDATA 'PersonalFinanceTracker\tls'
+New-Item -ItemType Directory -Force -Path $tls
+mkcert -install
+mkcert -cert-file "$tls\localhost.pem" -key-file "$tls\localhost-key.pem" localhost 127.0.0.1 ::1
+npm run db:migrate
+npm run build
+npm run bank
+```
+
+Open [the HTTPS app](https://localhost:3000) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
+
+While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests the longest available history. Later ones overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
 
 </details>
 
@@ -60,14 +84,15 @@ Run `npm run db:migrate` to initialize the financial tables or apply reviewed mi
 Each account uses one currency. Balances and transactions use signed integer minor units. A debit of €60 is stored as `-6000`. The operation date and booking date can differ.
 
 - A bank connection can expire and be replaced without changing the account's history.
-- `transactions` holds the entries used for reporting and any manual corrections. `transaction_sources` keeps separate bank and statement records. Matching PDF entries with bank feeds is still in development.
+- `transactions` holds the entries used for reporting and any manual corrections. `transaction_sources` keeps separate bank and statement records. A unique match on account, booking date and signed amount links both sources. Ambiguous rows stay available for review.
+- Only booked movements are synced. Without a stable bank reference, the importer uses the occurrence number within each date and signed amount. Partial daily feeds can make identical purchases indistinguishable.
 - Statement files are identified by their SHA-256 digest per account. Each row has its own source key so two identical purchases can coexist.
 - `transaction_links` pairs settled debits and credits in the same currency. An internal transfer must cover both entries in full across two accounts. Reimbursements can be partial and cannot exceed either entry. Remove and recreate a link in one database transaction to correct it.
 
 Run `npm run check` for formatting, lint, types and all tests. Run `npm run build` for the production build.
 
-- `npm run test:unit` validates the banking configuration.
-- `npm run test:integration` exercises temporary Git repositories, SQLite migrations, financial constraints and the rendered setup page with synthetic data.
+- `npm run test:unit` checks configuration, statement parsing and money conversion.
+- `npm run test:integration` exercises temporary Git repositories, SQLite, PDF imports, consent and bank sync with synthetic data.
 - `npm run check:history` checks the commits available locally for message format, private files and common credential patterns.
 
 The pre-commit hook checks the staged files and runs ESLint and Prettier. Use a short English [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) subject such as `fix(db): preserve account history`. The commit hook checks the format and the 72-character limit. The pre-push hook checks each outgoing commit and runs `npm run check`.
