@@ -83,6 +83,9 @@ test('signs short-lived AIS requests and limits consent to the bank maximum', as
 });
 test('rejects deceptive redirects and hides provider error bodies', async () => {
   await expect(authorize('https://auth.enablebanking.com.example.org')).rejects.toThrow();
+  await expect(authorize('blob:https://auth.enablebanking.com/test')).rejects.toThrow();
+  send.mockResolvedValueOnce(Response.json({ message: 'unexpected' }));
+  await expect(enableBanking().revoke(randomUUID())).rejects.toThrow();
   send.mockResolvedValueOnce(new Response('private response', { status: 422 }));
   await expect(enableBanking().exchange('private code')).rejects.toThrow(/^Bank request failed$/);
 });

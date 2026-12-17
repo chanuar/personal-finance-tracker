@@ -104,7 +104,8 @@ export function enableBanking() {
       requireValid(typeof result.url === 'string');
       const url = new URL(result.url);
       requireValid(
-        !url.username &&
+        url.protocol === 'https:' &&
+          !url.username &&
           !url.password &&
           (url.origin === 'https://auth.enablebanking.com' ||
             url.origin === 'https://tilisy.enablebanking.com' ||
@@ -114,7 +115,10 @@ export function enableBanking() {
     },
     exchange: (code: string) => request('/sessions', 'POST', { code }),
     session: (id: string) => request('/sessions/' + identifier(id)),
-    revoke: (id: string) => request('/sessions/' + identifier(id), 'DELETE'),
+    async revoke(id: string) {
+      const result = await request('/sessions/' + identifier(id), 'DELETE');
+      requireValid(result.message === 'OK');
+    },
     async balances(uid: string) {
       return list((await request('/accounts/' + identifier(uid) + '/balances')).balances);
     },
