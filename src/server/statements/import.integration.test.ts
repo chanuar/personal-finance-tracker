@@ -2,7 +2,15 @@ import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../database/client';
-import { accounts, statementImports, transactions, transactionSources } from '../database/schema';
+import {
+  accounts,
+  accountConnections,
+  banks,
+  connections,
+  statementImports,
+  transactions,
+  transactionSources,
+} from '../database/schema';
 import { importStatement } from './import';
 import { StatementError } from './trade-republic';
 
@@ -84,4 +92,34 @@ test('isolates identical transactions on different accounts', () => {
   importStatement(db, { ...first, ibanHash: 'b'.repeat(64), fileHash: '4'.repeat(64) });
   expect(db.select().from(accounts).all()).toHaveLength(2);
   expect(db.select().from(transactions).all()).toHaveLength(6);
+});
+
+test('links a unique bank entry and leaves repeated purchases for review across PDFs', () => {
+  db.insert(banks).values({ country: 'ES', name: 'Trade Republic' }).run();
+  db.insert(accounts)
+    .values({ bankId: 1, name: 'Checking', ibanHash: first.ibanHash, currency: 'EUR' })
+    .run();
+  db.insert(connections).values({ bankId: 1, validUntil: new Date() }).run();
+  db.insert(accountConnections)
+    .values({ accountId: 1, connectionId: 1, bankId: 1, providerAccountId: 'test' })
+    .run();
+  for (const { bookingDate, amountMinor } of first.rows) {
+    const entry = {
+      accountId: 1,
+      currency: 'EUR',
+      bookingDate,
+      amountMinor,
+      status: 'booked',
+    } as const;
+    const transactionId = db.insert(transactions).values(entry).returning().get().id;
+    db.insert(transactionSources)
+      .values({ ...entry, transactionId, sourceKey: String(transactionId), connectionId: 1 })
+      .run();
+  }
+  expect(importStatement(db, first)).toMatchObject({ created: 0, matched: 1, pending: 2 });
+  expect(importStatement(db, overlapping)).toMatchObject({ created: 1, matched: 0, pending: 2 });
+  const entries = db.select().from(transactions).all();
+  expect(entries).toHaveLength(4);
+  expect(entries[0]?.description).toBe('Deposit');
+  expect(entries[1]?.description).toBeNull();
 });

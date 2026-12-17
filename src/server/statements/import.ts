@@ -2,13 +2,8 @@ import 'server-only';
 
 import { and, between, eq, isNotNull } from 'drizzle-orm';
 import type { openDatabase } from '../database/client.ts';
-import {
-  accounts,
-  banks,
-  statementImports,
-  transactions,
-  transactionSources,
-} from '../database/schema.ts';
+import { accounts, banks, statementImports, transactionSources } from '../database/schema.ts';
+import { reconcile } from '../database/reconcile.ts';
 import type { readStatement } from './pdf.ts';
 import { StatementError } from './trade-republic.ts';
 
@@ -69,10 +64,11 @@ export function importStatement(db: ReturnType<typeof openDatabase>, statement: 
       const known = new Map<string, (typeof previous)[number]>();
       for (const source of previous) {
         const other = known.get(source.sourceKey);
-        if (!source.transactionId || (other && other.transactionId !== source.transactionId))
-          conflict();
+        if (other && other.transactionId !== source.transactionId) conflict();
         known.set(source.sourceKey, source);
       }
+      const link = reconcile(tx, accountId, rows, false);
+      let pending = 0;
       let previousDay = '',
         ordinal = 0,
         created = 0;
@@ -91,17 +87,22 @@ export function importStatement(db: ReturnType<typeof openDatabase>, statement: 
           description,
           status: 'booked',
         } as const;
-        const transactionId =
-          prior?.transactionId ??
-          tx.insert(transactions).values(entry).returning({ id: transactions.id }).get().id;
-        if (!prior) created++;
+        const result = prior ? { id: prior.transactionId, created: false } : link(entry);
+        const transactionId = result.id;
+        if (result.created) created++;
+        if (transactionId === null) pending++;
         tx.insert(transactionSources)
           .values({ ...entry, transactionId, statementId: imported.id, sourceKey })
           .run();
         known.delete(sourceKey);
       }
       if (known.size) conflict();
-      return { duplicate: false, created, matched: rows.length - created };
+      return {
+        duplicate: false,
+        created,
+        matched: rows.length - created - pending,
+        ...(pending ? { pending } : {}),
+      };
     },
     { behavior: 'immediate' },
   );

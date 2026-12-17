@@ -34,13 +34,14 @@ async function main() {
   try {
     if (
       !db.$client
-        .prepare("SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'iban_hash'")
+        .prepare("SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'provider_hash'")
         .get()
     )
       throw new StatementError(missing);
     const result = importStatement(db, statement);
     if (result.duplicate) console.log('Este extracto ya estaba importado.');
     else console.log('Nuevos:', result.created, 'Ya registrados:', result.matched);
+    if (result.pending) console.log('Pendientes de revisión:', result.pending);
   } finally {
     db.$client.close();
   }
