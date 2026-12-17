@@ -7,6 +7,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "npm run typecheck && next build",
     "start": "next start --hostname 127.0.0.1",
+    "bank": "node scripts/https.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",

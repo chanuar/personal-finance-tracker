@@ -20,6 +20,7 @@ export function storagePaths() {
     database: join(root, 'finance.sqlite'),
     keys: join(root, 'keys'),
     statements: join(root, 'statements'),
+    tls: join(root, 'tls'),
   };
   for (const path of Object.values(paths)) {
     if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
