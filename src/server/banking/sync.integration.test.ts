@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openDatabase } from '../database/client';
+import { balances, connections, transactions, transactionSources } from '../database/schema';
+import { importStatement } from '../statements/import';
+import { active, begin, complete, digest, latest, origin, type Database } from './consent';
+import { sync } from './sync';
+
+vi.mock('server-only', () => ({}));
+let db: Database;
+const bank = 'Trade Republic';
+const iban = 'ES' + '0'.repeat(22);
+const purchase = {
+  booking_date: '2026-03-01',
+  status: 'BOOK',
+  transaction_amount: { amount: '3', currency: 'EUR' },
+  credit_debit_indicator: 'DBIT',
+};
+const client = {
+  authorize: vi.fn(),
+  exchange: vi.fn(),
+  session: vi.fn(),
+  revoke: vi.fn(),
+  history: vi.fn(),
+  balances: vi.fn(),
+};
+beforeEach(async () => {
+  vi.resetAllMocks();
+  db = openDatabase(':memory:');
+  migrate(db, { migrationsFolder: 'drizzle' });
+  client.exchange.mockResolvedValue({
+    session_id: randomUUID(),
+    aspsp: { name: bank, country: 'ES' },
+    psu_type: 'personal',
+    access: {
+      balances: true,
+      transactions: true,
+      valid_until: new Date(Date.now() + 86400000).toISOString(),
+    },
+    accounts: [{ uid: randomUUID(), currency: 'EUR', account_id: { iban } }],
+  });
+  client.session.mockResolvedValue({ status: 'AUTHORIZED' });
+  client.balances.mockResolvedValue([
+    { balance_type: 'CLAV', balance_amount: { currency: 'EUR', amount: '-1.10' } },
+  ]);
+  client.history.mockResolvedValue([purchase, purchase]);
+  const { secret } = await begin(db, client, bank);
+  await complete(db, client, origin + '/callback?state=' + digest(secret) + '&code=sample', secret);
+});
+afterEach(() => db.$client.close());
+
+test('keeps duplicate card purchases distinct across tabs, statements and repeated downloads', async () => {
+  const coffee = {
+    bookingDate: purchase.booking_date,
+    description: 'Coffee',
+    amountMinor: -300,
+    balanceMinor: 1000,
+  };
+  importStatement(db, {
+    fileHash: 'a'.repeat(64),
+    ibanHash: digest(iban),
+    start: coffee.bookingDate,
+    end: coffee.bookingDate,
+    rows: [coffee, { ...coffee, balanceMinor: 700 }],
+  });
+  expect(await Promise.all([sync(db, client, bank), sync(db, client, bank)])).toEqual([
+    true,
+    false,
+  ]);
+  expect(client.history).toHaveBeenCalledTimes(1);
+  expect(db.select().from(balances).get()?.amountMinor).toBe(-110);
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank);
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), {
+    date_from: expect.any(String),
+  });
+  expect(db.select().from(transactions).all()).toHaveLength(2);
+  const sources = db.select().from(transactionSources).all();
+  expect(sources).toHaveLength(4);
+  expect(sources.filter((row) => row.transactionId === null)).toHaveLength(2);
+});
+
+test('requests earlier history with explicit bounds and preserves the recent checkpoint', async () => {
+  await sync(db, client, bank);
+  const checkpoint = latest(db, bank)?.syncedAt;
+  db.update(connections).set({ attemptedAt: null }).run();
+  client.history.mockResolvedValueOnce([{ ...purchase, booking_date: '2026-01-01' }]);
+  await sync(db, client, bank, true);
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), {
+    date_from: '2025-12-01',
+    date_to: '2026-02-28',
+  });
+  expect(latest(db, bank)?.syncedAt).toEqual(checkpoint);
+  expect(db.select().from(transactions).all()).toHaveLength(3);
+});
+
+test('a malformed last entry rolls back the balance and all preceding movements', async () => {
+  client.history.mockResolvedValue([purchase, { ...purchase, booking_date: '2026-02-30' }]);
+  await expect(sync(db, client, bank)).rejects.toThrow();
+  expect(db.select().from(balances).all()).toEqual([]);
+  expect(db.select().from(transactions).all()).toEqual([]);
+  expect(latest(db, bank)?.syncedAt).toBeNull();
+  expect(await sync(db, client, bank)).toBe(false);
+});
+test('stops reading revoked sessions', async () => {
+  client.session.mockResolvedValue({ status: 'REVOKED' });
+  await sync(db, client, bank);
+  expect(active(latest(db, bank))).toBe(false);
+  expect(client.balances).not.toHaveBeenCalled();
+});

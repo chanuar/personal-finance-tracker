@@ -1,0 +1,193 @@
+import 'server-only';
+
+import { and, eq, isNotNull, isNull, lte, min, or } from 'drizzle-orm';
+import {
+  accounts,
+  accountConnections,
+  balances,
+  connections,
+  transactionSources,
+} from '../database/schema';
+import { reconcile } from '../database/reconcile';
+import { record, requireValid, type BankingClient } from './client';
+import { active, closeLocal, digest, latest, type Database } from './consent';
+
+const day = 86400000;
+const dateOnly = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+export function minorUnits(value: unknown, currency: string) {
+  const money = record(value);
+  requireValid(
+    money.currency === currency &&
+      typeof money.amount === 'string' &&
+      /^-?\d+(\.\d+)?$/.test(money.amount),
+  );
+  requireValid(Intl.supportedValuesOf('currency').includes(currency));
+  const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+    .maximumFractionDigits!;
+  const [whole, fraction = ''] = money.amount.split('.');
+  requireValid(!/[1-9]/.test(fraction.slice(digits)));
+  const amount = Number(whole + fraction.slice(0, digits).padEnd(digits, '0'));
+  requireValid(Number.isSafeInteger(amount));
+  return amount;
+}
+
+function text(value: unknown) {
+  requireValid(value == null || typeof value === 'string');
+  return value?.trim() || null;
+}
+
+export function postings(rows: Record<string, unknown>[], currency: string) {
+  const counts = new Map<string, number>();
+  return rows.map((row) => {
+    const debit = row.credit_debit_indicator === 'DBIT';
+    const amount = minorUnits(row.transaction_amount, currency);
+    requireValid(
+      row.status === 'BOOK' && (debit || row.credit_debit_indicator === 'CRDT') && amount >= 0,
+    );
+    const amountMinor = debit ? -amount : amount;
+    const bookingDate = text(row.booking_date);
+    const operationDate = text(row.transaction_date);
+    requireValid(bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(bookingDate));
+    const party = debit ? row.creditor : row.debtor;
+    const counterparty = party == null ? null : text(record(party).name);
+    const details = [row.note, ...[row.remittance_information].flat()].map(text).filter(Boolean);
+    const description = [...new Set(details)].join(' · ') || null;
+    const reference = text(row.entry_reference);
+    const group = bookingDate + '/' + amountMinor;
+    const ordinal = (counts.get(group) ?? 0) + 1;
+    counts.set(group, ordinal);
+    const sourceKey = reference ? 'ref/' + digest(reference) : 'row/' + group + '/' + ordinal;
+    return {
+      currency,
+      bookingDate,
+      operationDate,
+      amountMinor,
+      status: 'booked' as const,
+      description,
+      counterparty,
+      sourceKey,
+    };
+  });
+}
+
+async function download(
+  db: Database,
+  client: BankingClient,
+  account: { accountId: number; uid: string; currency: string },
+  since: Date | null,
+  older: boolean,
+) {
+  const { uid, currency, accountId } = account;
+  let range;
+  if (older) {
+    const { first } = db
+      .select({ first: min(transactionSources.bookingDate) })
+      .from(transactionSources)
+      .where(
+        and(
+          eq(transactionSources.accountId, accountId),
+          isNotNull(transactionSources.connectionId),
+        ),
+      )
+      .get()!;
+    requireValid(first);
+    const start = Date.parse(first);
+    range = { date_from: dateOnly(start - 90 * day), date_to: dateOnly(start - day) };
+  } else if (since) range = { date_from: dateOnly(since.getTime() - 7 * day) };
+  const snapshot = older
+    ? []
+    : (await client.balances(uid)).map((row) => {
+        const kind = text(row.balance_type);
+        requireValid(kind);
+        return { kind, amountMinor: minorUnits(row.balance_amount, currency), currency, accountId };
+      });
+  const entries = postings(await client.history(uid, range), currency);
+  return { snapshot, entries, accountId };
+}
+
+export async function sync(db: Database, client: BankingClient, bank: string, older = false) {
+  const connection = latest(db, bank);
+  if (!connection?.sessionId || !active(connection)) return false;
+  const { id, sessionId, syncedAt } = connection;
+  requireValid(!older || (bank === 'Trade Republic' && syncedAt));
+  const now = new Date();
+  const claimed = db
+    .update(connections)
+    .set({ attemptedAt: now })
+    .where(
+      and(
+        eq(connections.id, id),
+        eq(connections.sessionId, sessionId),
+        or(
+          isNull(connections.attemptedAt),
+          lte(connections.attemptedAt, new Date(now.getTime() - (older ? 60000 : day / 4))),
+        ),
+      ),
+    )
+    .run();
+  if (!claimed.changes) return false;
+  const session = await client.session(sessionId);
+  if (['CANCELLED', 'CLOSED', 'EXPIRED', 'INVALID', 'REVOKED'].includes(String(session.status))) {
+    closeLocal(db, id);
+    return true;
+  }
+  requireValid(session.status === 'AUTHORIZED');
+  const linked = db
+    .select({
+      accountId: accounts.id,
+      uid: accountConnections.providerAccountId,
+      currency: accounts.currency,
+    })
+    .from(accountConnections)
+    .innerJoin(accounts, eq(accounts.id, accountConnections.accountId))
+    .where(eq(accountConnections.connectionId, id))
+    .all();
+  requireValid(linked.length);
+  const downloads: Awaited<ReturnType<typeof download>>[] = [];
+  for (const account of linked)
+    downloads.push(await download(db, client, account, syncedAt, older));
+  db.transaction(
+    (tx) => {
+      const current = latest(db, bank);
+      requireValid(
+        current?.id === id && active(current) && current.attemptedAt?.getTime() === now.getTime(),
+      );
+      for (const { snapshot, entries, accountId } of downloads) {
+        for (const row of snapshot)
+          tx.insert(balances)
+            .values({ ...row, capturedAt: now })
+            .run();
+        const prior = tx
+          .select()
+          .from(transactionSources)
+          .where(
+            and(
+              eq(transactionSources.accountId, accountId),
+              isNotNull(transactionSources.connectionId),
+            ),
+          )
+          .all();
+        const known = new Map(prior.map((row) => [row.sourceKey, row]));
+        const link = reconcile(tx, accountId, entries, true);
+        for (const { sourceKey, ...row } of entries) {
+          const previous = known.get(sourceKey);
+          if (previous) {
+            requireValid(
+              previous.bookingDate === row.bookingDate && previous.amountMinor === row.amountMinor,
+            );
+            continue;
+          }
+          const entry = { ...row, accountId };
+          const { id: transactionId } = link(entry);
+          tx.insert(transactionSources)
+            .values({ ...entry, transactionId, connectionId: id, sourceKey })
+            .run();
+        }
+      }
+      if (!older) tx.update(connections).set({ syncedAt: now }).where(eq(connections.id, id)).run();
+    },
+    { behavior: 'immediate' },
+  );
+  return true;
+}
