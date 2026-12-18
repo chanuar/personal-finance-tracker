@@ -77,6 +77,7 @@ async function download(
   account: { accountId: number; uid: string; currency: string },
   since: Date | null,
   older: boolean,
+  until?: Date,
 ) {
   const { uid, currency, accountId } = account;
   let range;
@@ -94,6 +95,11 @@ async function download(
     requireValid(first);
     const start = Date.parse(first);
     range = { date_from: dateOnly(start - 90 * day), date_to: dateOnly(start - day) };
+  } else if (until) {
+    range = {
+      date_from: dateOnly(since ? since.getTime() - 7 * day : until.getTime() - 89 * day),
+      date_to: dateOnly(until.getTime()),
+    };
   } else if (since) range = { date_from: dateOnly(since.getTime() - 7 * day) };
   const snapshot = older
     ? []
@@ -145,8 +151,9 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
     .all();
   requireValid(linked.length);
   const downloads: Awaited<ReturnType<typeof download>>[] = [];
+  const until = bank === 'imagin' ? now : undefined;
   for (const account of linked)
-    downloads.push(await download(db, client, account, syncedAt, older));
+    downloads.push(await download(db, client, account, syncedAt, older, until));
   db.transaction(
     (tx) => {
       const current = latest(db, bank);

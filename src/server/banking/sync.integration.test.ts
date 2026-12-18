@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../database/client';
-import { balances, connections, transactions, transactionSources } from '../database/schema';
+import { balances, banks, connections, transactions, transactionSources } from '../database/schema';
 import { importStatement } from '../statements/import';
 import { active, begin, complete, digest, latest, origin, type Database } from './consent';
 import { sync } from './sync';
@@ -49,6 +49,25 @@ beforeEach(async () => {
   await complete(db, client, origin + '/callback?state=' + digest(secret) + '&code=sample', secret);
 });
 afterEach(() => db.$client.close());
+
+test('bounds the first imagin request to 90 days and overlaps subsequent downloads by a week', async () => {
+  db.update(banks).set({ name: 'imagin' }).run();
+  await sync(db, client, 'imagin');
+  const first = latest(db, 'imagin')!.syncedAt!;
+  const daysEarlier = (days: number) =>
+    new Date(first.getTime() - days * 86400000).toISOString().slice(0, 10);
+  expect(client.history).toHaveBeenCalledWith(expect.anything(), {
+    date_from: daysEarlier(89),
+    date_to: daysEarlier(0),
+  });
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, 'imagin');
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), {
+    date_from: daysEarlier(7),
+    date_to: latest(db, 'imagin')!.syncedAt!.toISOString().slice(0, 10),
+  });
+  expect(db.select().from(transactions).all()).toHaveLength(2);
+});
 
 test('keeps duplicate card purchases distinct across tabs, statements and repeated downloads', async () => {
   const coffee = {

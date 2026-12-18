@@ -52,7 +52,7 @@ npm run bank
 
 Open [the HTTPS app](https://localhost:3000) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
 
-While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests the longest available history. Later ones overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
+While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
 
 </details>
 
