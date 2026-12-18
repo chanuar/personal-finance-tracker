@@ -35,3 +35,17 @@ test('uses the debit or credit party and ignores unstable transaction identifier
   expect(postings([{ ...entry, transaction_id: 'changed' }], 'EUR')[0]).toEqual(rows[0]);
   expect(() => postings([{ ...entry, status: 'PDNG' }], 'EUR')).toThrow();
 });
+
+test('normalizes signed and unsigned debits but rejects contradictory credits', () => {
+  const debit = {
+    booking_date: '2026-03-01',
+    status: 'BOOK',
+    credit_debit_indicator: 'DBIT',
+    transaction_amount: { currency: 'EUR', amount: '-3.50' },
+  };
+  const unsigned = { ...debit, transaction_amount: { currency: 'EUR', amount: '3.50' } };
+  const signed = postings([debit], 'EUR');
+  expect(signed[0]?.amountMinor).toBe(-350);
+  expect(signed).toEqual(postings([unsigned], 'EUR'));
+  expect(() => postings([{ ...debit, credit_debit_indicator: 'CRDT' }], 'EUR')).toThrow();
+});

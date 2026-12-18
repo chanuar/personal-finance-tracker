@@ -70,6 +70,8 @@ test('keeps duplicate card purchases distinct across tabs, statements and repeat
   ]);
   expect(client.history).toHaveBeenCalledTimes(1);
   expect(db.select().from(balances).get()?.amountMinor).toBe(-110);
+  const signed = { ...purchase, transaction_amount: { amount: '-3.00', currency: 'EUR' } };
+  client.history.mockResolvedValueOnce([signed, signed]);
   db.update(connections).set({ attemptedAt: null }).run();
   await sync(db, client, bank);
   expect(client.history).toHaveBeenLastCalledWith(expect.anything(), {

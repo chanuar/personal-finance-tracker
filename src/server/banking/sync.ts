@@ -43,9 +43,9 @@ export function postings(rows: Record<string, unknown>[], currency: string) {
     const debit = row.credit_debit_indicator === 'DBIT';
     const amount = minorUnits(row.transaction_amount, currency);
     requireValid(
-      row.status === 'BOOK' && (debit || row.credit_debit_indicator === 'CRDT') && amount >= 0,
+      row.status === 'BOOK' && (debit || (row.credit_debit_indicator === 'CRDT' && amount >= 0)),
     );
-    const amountMinor = debit ? -amount : amount;
+    const amountMinor = debit ? -Math.abs(amount) : amount;
     const bookingDate = text(row.booking_date);
     const operationDate = text(row.transaction_date);
     requireValid(bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(bookingDate));
