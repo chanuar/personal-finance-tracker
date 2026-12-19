@@ -1439,6 +1439,7 @@
   }
   dialog {
     position: fixed;
+    scroll-padding-block: 90px 12px;
     inset: 0 0 0 auto;
     margin: 0;
     padding: 0 30px 38px;
@@ -2036,6 +2037,9 @@
     *::after {
       transition: none !important;
       animation: none !important;
+    }
+    dialog[open]::backdrop {
+      transition: none;
     }
   }
   .settings {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Metric } from './daily';
 import { icon } from './icons';
 import type { View } from './report';
@@ -22,13 +22,15 @@ export function Sheet({
   arrows: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  useEffect(() => {
-    ref.current!.scrollTop = 0;
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.scrollTop = 0;
+    if (!dialog.contains(document.activeElement)) dialog.focus();
   }, [active]);
   return (
     <dialog
@@ -72,7 +74,9 @@ export function detail(
   const { rows, totals: t, days, format, money, list } = v;
   const title = (label: string, value: number) => (
     <>
-      <h2 id="detail-title">{label}</h2>
+      <h2 id="detail-title" aria-live="polite">
+        {label}
+      </h2>
       <strong className="money big">{format(value)}</strong>
     </>
   );
