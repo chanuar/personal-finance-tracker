@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { icon } from './icons';
 import { StatementImport } from './statement-import';
 import {
@@ -237,6 +238,45 @@ function headline(v: View, plus: number, minus: number, bizum = false) {
   );
 }
 
+function Connections({ items }: { items: View['connections'] }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <div className="section-title">
+        <h2>Sincronización</h2>
+        <Link className="textlink" href="/?settings=1#banks" prefetch={false}>
+          Gestionar permisos
+        </Link>
+      </div>
+      {items.map(({ bank, syncedAt, validUntil, closed }) => (
+        <div className="connection" key={bank}>
+          <strong>{bank}</strong>
+          <span>
+            {syncedAt === null
+              ? 'Sin descargas'
+              : 'Última descarga · ' +
+                new Date(syncedAt).toLocaleString('es-ES', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+          </span>
+          <span className={closed || validUntil <= now ? 'inactive' : undefined}>
+            {closed
+              ? 'Acceso cerrado'
+              : validUntil <= now
+                ? 'Permiso caducado'
+                : 'Permiso hasta el ' + new Date(validUntil).toLocaleDateString('es-ES')}
+          </span>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function accounts(v: View, browse: Browse) {
   const { totals, banks, rows, format, list } = v;
   const pending = rows.filter(
@@ -292,6 +332,7 @@ export function accounts(v: View, browse: Browse) {
           Salidas
         </span>
       </div>
+      {v.connections.length > 0 && <Connections items={v.connections} />}
       {pending.length > 0 && (
         <>
           <div className="section-title">

@@ -1269,6 +1269,36 @@
     color: var(--dim);
     padding-bottom: 12px;
   }
+  .offline {
+    margin-bottom: 1rem;
+    color: var(--dim);
+  }
+  .section-title a.textlink {
+    display: flex;
+    align-items: center;
+    text-underline-offset: 4px;
+  }
+  .connection {
+    display: grid;
+    grid-template-columns: 1fr 2fr auto;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--dim);
+    font-size: 14px;
+    strong {
+      font-weight: 550;
+      color: var(--fg);
+      font-size: 15px;
+    }
+    .inactive {
+      color: #ffac85;
+    }
+    @media (max-width: 760px) {
+      grid-template-columns: 1fr;
+    }
+  }
   .account .name {
     display: flex;
     align-items: center;

@@ -7,7 +7,8 @@ import {
   saveCategory,
   standardCategories,
 } from './classification';
-import { digest } from './banking/consent';
+import { bankNames } from './banking/client';
+import { digest, lastSync, latest } from './banking/consent';
 import type { openDatabase } from './database/client';
 import {
   accounts,
@@ -200,7 +201,28 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
           })),
       };
     });
-    return { months, month, currencies, currency, rows, totals, options: categoryOptions(tx) };
+    const connections = bankNames.flatMap((bank) => {
+      const connection = latest(tx, bank);
+      if (!connection) return [];
+      return [
+        {
+          bank,
+          syncedAt: lastSync(tx, connection)?.getTime() ?? null,
+          validUntil: connection.validUntil.getTime(),
+          closed: !!connection.revokedAt || !connection.sessionId,
+        },
+      ];
+    });
+    return {
+      months,
+      month,
+      currencies,
+      currency,
+      rows,
+      totals,
+      options: categoryOptions(tx),
+      connections,
+    };
   });
 }
 

@@ -6,14 +6,62 @@ import { openDatabase } from '../../server/database/client';
 import {
   accounts,
   banks,
+  connections,
   transactions,
   transactionLinks,
   transactionLinkNotes,
 } from '../../server/database/schema';
 import { view } from './report';
-import { movements, bizum } from './views';
+import { accounts as accountsView, movements, bizum } from './views';
 
 vi.mock('server-only', () => ({}));
+
+test('shows local history and the last successful sync across consent renewals', () => {
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    for (const name of ['imagin', 'Revolut', 'Trade Republic']) {
+      db.insert(banks).values({ country: 'ES', name }).run();
+    }
+    db.insert(accounts).values({ currency: 'EUR', name: 'Card', bankId: 1 }).run();
+    db.insert(transactions)
+      .values({
+        accountId: 1,
+        bookingDate: '2024-01-03',
+        status: 'booked',
+        currency: 'EUR',
+        amountMinor: 500,
+      })
+      .run();
+    expect(dashboard(db)?.connections).toEqual([]);
+    const syncedAt = new Date('2024-01-04T10:00:00Z');
+    const expired = new Date('2024-02-01');
+    const future = new Date(Date.now() + 3600000);
+    db.insert(connections)
+      .values([
+        { bankId: 1, syncedAt, validUntil: expired, sessionId: 'old' },
+        { bankId: 1, attemptedAt: new Date(), validUntil: future, sessionId: 'renewed' },
+        { bankId: 2, validUntil: expired, sessionId: 'expired' },
+        { bankId: 3, validUntil: future, revokedAt: new Date() },
+      ])
+      .run();
+    const data = dashboard(db)!;
+    expect(data.rows).toHaveLength(1);
+    expect(data.connections.find((c) => c.bank === 'imagin')).toEqual({
+      bank: 'imagin',
+      syncedAt: syncedAt.getTime(),
+      validUntil: future.getTime(),
+      closed: false,
+    });
+    const html = renderToStaticMarkup(accountsView(view(data, false, vi.fn()), vi.fn()));
+    expect(html).toContain('Última descarga');
+    expect(html).toContain('Permiso hasta el');
+    expect(html).toContain('Permiso caducado');
+    expect(html).toContain('Acceso cerrado');
+  } finally {
+    db.$client.close();
+  }
+});
 
 test('selects only visible uncategorized expenses and displays the adjusted spend', () => {
   const db = openDatabase(':memory:');
