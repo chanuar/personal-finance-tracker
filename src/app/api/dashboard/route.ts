@@ -1,10 +1,17 @@
-import { dashboard, editLink } from '../../../server/dashboard';
+import {
+  dashboard,
+  editLink,
+  editDescriptions,
+  type DescriptionEdit,
+} from '../../../server/dashboard';
 import { openDatabase, hasFinancialSchema } from '../../../server/database/client';
 import { storagePaths } from '../../../server/storage';
 
 const validMonth = (month: unknown) =>
   typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 const validRef = (ref: unknown) => typeof ref === 'string' && /^[a-f0-9]{64}$/.test(ref);
+const validNote = (note: unknown) =>
+  typeof note === 'string' && note.length <= 300 && !/\p{Cc}/u.test(note);
 
 function isLocal(request: Request) {
   const host = request.headers.get('host');
@@ -20,10 +27,21 @@ function isLocal(request: Request) {
 export async function PATCH(request: Request) {
   if (!isLocal(request)) return new Response(null, { status: 403 });
   const body = await request.json().catch(() => null);
-  if (
-    !body ||
+  if (!body || !validMonth(body.month)) return new Response(null, { status: 400 });
+  if (body.action === 'describe') {
+    if (
+      !validRef(body.entry) ||
+      !validNote(body.note) ||
+      !Array.isArray(body.links) ||
+      !body.links.every(
+        (link: DescriptionEdit['links'][number]) =>
+          link && validRef(link.ref) && validNote(link.note),
+      )
+    )
+      return new Response(null, { status: 400 });
+  } else if (
     !['reimburse', 'unlink', 'top-up'].includes(body.action) ||
-    !validMonth(body.month) ||
+    (body.note !== undefined && !validNote(body.note)) ||
     !validMonth(body.purchaseMonth) ||
     !validRef(body.credit) ||
     !validRef(body.debit) ||
@@ -34,7 +52,8 @@ export async function PATCH(request: Request) {
   try {
     const db = openDatabase(storagePaths().database);
     try {
-      return new Response(null, { status: editLink(db, body) ? 204 : 409 });
+      const saved = body.action === 'describe' ? editDescriptions(db, body) : editLink(db, body);
+      return new Response(null, { status: saved ? 204 : 409 });
     } finally {
       db.$client.close();
     }

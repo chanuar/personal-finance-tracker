@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Setup from '../app/setup';
 import { PATCH, POST } from '../app/api/dashboard/route';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { accounts, banks, transactions } from './database/schema';
+import { accounts, banks, transactions, transactionLinkNotes } from './database/schema';
 import { dashboard } from './dashboard';
 import { openDatabase } from './database/client';
 import { getSetupStatus } from './setup';
@@ -117,16 +117,48 @@ test('links and removes a partial Bizum across months and rejects stale or incom
     ]) {
       expect(await patch({ ...body, ...invalid })).toBe(409);
     }
-    expect(await patch(body)).toBe(204);
+    expect(await patch({ ...body, note: 'Shared bill' })).toBe(204);
     expect(await patch(body)).toBe(409);
     expect(march().totals).toMatchObject({ expensesMinor: 1600, cashFlowMinor: -5200 });
     expect(april().totals).toMatchObject({ incomeMinor: 1800, cashFlowMinor: 3000 });
+    const linked = april().rows[0]!;
+    expect(linked.links[0]?.note).toBe('Shared bill');
+    const edit = {
+      action: 'describe',
+      month: body.month,
+      entry: linked.ref,
+      note: '  Thursday lunch  ',
+      links: [{ ref: linked.links[0]!.ref, note: 'Dessert' }],
+    };
+    expect(await patch(edit, 'https://outside.test')).toBe(403);
+    expect(await patch({ ...edit, note: 'x'.repeat(301) })).toBe(400);
+    expect(await patch({ ...edit, links: [null] })).toBe(400);
+    expect(await patch({ ...edit, links: [] })).toBe(409);
+    expect(april().rows[0]!.note).toBeNull();
+    expect(await patch(edit)).toBe(204);
+    expect(await patch(edit)).toBe(409);
+    expect(march().rows[2]!.links[0]!.note).toBe('Dessert');
+    expect(april().totals.incomeMinor).toBe(1800);
+    expect(march().totals.expensesMinor).toBe(1600);
     const credit = april().rows[0]!;
+    expect(credit.note).toBe('Thursday lunch');
+    expect(
+      db
+        .select()
+        .from(transactions)
+        .all()
+        .find((t) => t.note)?.description,
+    ).toBe('Bizum');
     const purchase = credit.links[0]!.purchase!;
     expect(purchase.name).toBe('Pizza');
     const undo = { ...body, action: 'unlink', credit: credit.ref, debit: purchase.ref };
     expect(await patch({ ...undo, amount: 100 })).toBe(409);
-    expect(await patch(undo)).toBe(204);
+    expect(await patch(undo)).toBe(409);
+    expect(await patch({ ...undo, note: 'Dessert' })).toBe(204);
+    expect(db.select().from(transactionLinkNotes).all()).toEqual([]);
+    expect(april().rows[0]!.note).toBe('Thursday lunch');
+    expect(await patch({ ...edit, entry: april().rows[0]!.ref, links: [], note: '' })).toBe(204);
+    expect(april().rows[0]!.note).toBeNull();
     expect(march().totals.expensesMinor).toBe(2800);
     expect(april().totals.incomeMinor).toBe(3000);
   } finally {
