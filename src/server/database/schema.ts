@@ -258,3 +258,20 @@ export const transactionLinks = sqliteTable(
     check('link_amount', sql`${minorUnits(t.amountMinor)} and ${t.amountMinor} > 0`),
   ],
 );
+
+export const transactionLinkNotes = sqliteTable(
+  'transaction_link_notes',
+  {
+    debitId: integer('debit_id').notNull(),
+    creditId: integer('credit_id').notNull(),
+    note: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.debitId, t.creditId] }),
+    foreignKey({
+      columns: [t.debitId, t.creditId],
+      foreignColumns: [transactionLinks.debitId, transactionLinks.creditId],
+    }).onDelete('cascade'),
+    check('link_note_length', sql`length(trim(${t.note})) between 1 and 300`),
+  ],
+);

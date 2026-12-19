@@ -10,6 +10,6 @@ export function openDatabase(path: string) {
 
 export function hasFinancialSchema(db: ReturnType<typeof openDatabase>) {
   return !!db.$client
-    .prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name = 'kind_override'")
+    .prepare("SELECT 1 FROM pragma_table_info('transaction_link_notes') WHERE name = 'note'")
     .get();
 }

@@ -36,6 +36,13 @@
       "when": 1797680467841,
       "tag": "0004_merchant_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797703383967,
+      "tag": "0005_transaction_link_notes",
+      "breakpoints": true
     }
   ]
 }
