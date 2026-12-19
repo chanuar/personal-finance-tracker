@@ -36,6 +36,11 @@ test('keeps Bizum separate from purpose on both sides', () => {
 test('respects direction and explicit corrections independently of category', () => {
   const credit = { ...debit, amountMinor: 100 };
   expect(classify({ ...credit, description: 'Nómina' }).suggestion).toBe('Nómina');
+  expect(classify({ ...credit, description: 'Abono de dividendos' })).toMatchObject({
+    kind: 'income',
+    suggestion: 'Dividendo',
+  });
+  expect(classify({ ...credit, description: 'Bizum dividendo' }).suggestion).toBeNull();
   expect(classify({ ...debit, description: 'Devolución' }).kind).toBe('expense');
   expect(classify({ ...credit, description: 'Operar · Venta', kindOverride: 'income' }).kind).toBe(
     'income',

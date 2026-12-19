@@ -88,6 +88,8 @@ export function classify(row: Posting) {
       suggestion = rules.find(([pattern]) => pattern.test(label))?.[1] ?? null;
     }
   } else if (kind === 'income' && !bizum && /\bNOMINA\b/.test(description)) suggestion = 'Nómina';
+  else if (kind === 'income' && !bizum && /\bDIVIDEND(OS?|S)?\b/.test(description))
+    suggestion = 'Dividendo';
   return { kind, bizum, merchant, suggestion };
 }
 
