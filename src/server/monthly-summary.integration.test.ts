@@ -2,7 +2,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
 import { setClassification } from './classification';
-import { dashboard } from './dashboard';
+import { dashboard, editLink } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries, monthlySummary } from './monthly-summary';
@@ -83,7 +83,13 @@ test('applies several repayments to the original meal and counts only the unallo
     { debitId: 1, creditId: 2, amountMinor: 2000, kind: 'reimbursement' },
     { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
   ]);
-  const meal = dashboard(db, '2026-12')!.rows.find((r) => r.spend);
+  const december = dashboard(db, '2026-12')!;
+  expect(december.rows.find((r) => r.bizum)).toMatchObject({
+    name: 'Bizum · Reembolso',
+    category: 'Reembolso',
+    income: 0,
+  });
+  const meal = december.rows.find((r) => r.spend);
   expect(meal).toMatchObject({ spend: 2000, flow: -6000, allocated: 4000 });
   expect(meal?.links).toContainEqual({
     index: null,
@@ -277,12 +283,47 @@ test('suggests cross-month top-ups, flags repeated amounts and excludes only con
     { debitId: 4, creditId: 2, reason: 'top-up', ambiguous: true },
   ]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
+  expect(dashboard(db, '2027-01')!.rows.every((r) => !r.topUp)).toBe(true);
   linkTransactions(db, [{ debitId: 1, creditId: 2, amountMinor: 2500, kind: 'transfer' }]);
   expect(transferSuggestions(db)).toEqual([]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5000);
   expect(monthlySummary(db, '2027-01')[0]?.incomeMinor).toBe(5000);
   expect(unlinkTransactions(db, 1, 2)).toBe(1);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
+});
+
+test('only confirms a top-up against its unique card debit, even across months', () => {
+  db.insert(banks).values({ id: 2, country: 'ES', name: 'Revolut' }).run();
+  db.insert(accounts).values({ id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' }).run();
+  db.insert(transactions)
+    .values([
+      { ...entry, amountMinor: -1234, description: 'Tarjeta Revolut' },
+      { ...entry, amountMinor: -1234, description: 'Supermercado' },
+      {
+        ...entry,
+        amountMinor: 1234,
+        accountId: 4,
+        description: 'Recarga',
+        bookingDate: '2027-01-01',
+      },
+    ])
+    .run();
+  const credit = dashboard(db)!.rows[0]!;
+  expect(credit.topUp?.bank).toBe('Test');
+  const edit = {
+    action: 'top-up',
+    month: '2027-01',
+    purchaseMonth: '2026-12',
+    debit: credit.topUp!.ref,
+    credit: credit.ref,
+    amount: 1234,
+  } as const;
+  expect(editLink(db, { ...edit, debit: dashboard(db, '2026-12')!.rows[0]!.ref })).toBe(false);
+  expect(editLink(db, { ...edit, amount: 1233 })).toBe(false);
+  expect(editLink(db, edit)).toBe(true);
+  expect(editLink(db, edit)).toBe(false);
+  expect(dashboard(db)!.totals.incomeMinor).toBe(0);
+  expect(dashboard(db, '2026-12')!.totals.expensesMinor).toBe(1234);
 });
 
 test('requires further evidence than amounts and returns no account details', () => {

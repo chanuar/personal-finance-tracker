@@ -59,7 +59,7 @@ function evidence(pair: Pair) {
   }
 }
 
-export function transferSuggestions(db: Database) {
+export function transferSuggestions(db: Pick<Database, 'all'>) {
   const pairs = db.all<Pair>(sql`
     select d.id as debitId, c.id as creditId, d.details as debitText, c.details as creditText,
       d.counterparty as debitParty, c.counterparty as creditParty,
@@ -94,7 +94,10 @@ function validId(id: number) {
   return Number.isSafeInteger(id) && id > 0;
 }
 
-export function linkTransactions(db: Database, links: (typeof transactionLinks.$inferInsert)[]) {
+export function linkTransactions(
+  db: Pick<Database, 'insert'>,
+  links: (typeof transactionLinks.$inferInsert)[],
+) {
   if (
     !links.length ||
     links.some(
@@ -109,7 +112,11 @@ export function linkTransactions(db: Database, links: (typeof transactionLinks.$
   db.insert(transactionLinks).values(links).run();
 }
 
-export function unlinkTransactions(db: Database, debitId: number, creditId: number) {
+export function unlinkTransactions(
+  db: Pick<Database, 'delete'>,
+  debitId: number,
+  creditId: number,
+) {
   if (!validId(debitId) || !validId(creditId)) throw new RangeError('Invalid transaction link');
   return db
     .delete(transactionLinks)
