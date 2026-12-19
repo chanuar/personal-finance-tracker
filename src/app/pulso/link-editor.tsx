@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { LinkEdit, Report, DescriptionEdit, CategoryEdit } from '../../server/dashboard';
+import type {
+  LinkEdit,
+  Report,
+  DescriptionEdit,
+  CategoryEdit,
+  BizumEdit,
+} from '../../server/dashboard';
 import { CategoryForm } from './category-form';
 import type { Row } from './daily';
 import type { Detail } from './detail';
@@ -69,7 +75,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     return () => clearTimeout(timer);
   }, [notice]);
 
-  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit) {
+  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit | BizumEdit) {
     if (saving) return;
     save(true);
     setError('');
@@ -86,15 +92,17 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
       }
       if (!res.ok) throw new Error();
       notify(
-        edit.action === 'classify'
-          ? 'Categoría guardada'
-          : edit.action === 'describe'
-            ? 'Descripción guardada'
-            : edit.action === 'unlink'
-              ? 'Vínculo eliminado'
-              : edit.action === 'top-up'
-                ? 'Traspaso confirmado'
-                : 'Reembolso vinculado',
+        {
+          bizum:
+            edit.action === 'bizum' && edit.confirmed
+              ? 'Marcado como Bizum'
+              : 'Marca de Bizum retirada',
+          classify: 'Categoría guardada',
+          describe: 'Descripción guardada',
+          unlink: 'Vínculo eliminado',
+          'top-up': 'Traspaso confirmado',
+          reimburse: 'Reembolso vinculado',
+        }[edit.action],
       );
       refresh();
     } catch {
@@ -131,6 +139,27 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     const message = error && <p role="alert">{error}</p>;
     const description = (
       <div className="link-editor" key={r.ref}>
+        {r.possibleBizum && (
+          <p>
+            El código bancario coincide con otros Bizum de esta cuenta. Comprueba el movimiento en
+            tu banco antes de confirmarlo.
+          </p>
+        )}
+        {r.kind === 'income' &&
+          r.income > 0 &&
+          !r.allocated &&
+          !r.topUp &&
+          (!r.bizum || r.bizumConfirmed) && (
+            <button
+              className="textlink"
+              disabled={saving}
+              onClick={() =>
+                persist({ action: 'bizum', month, entry: r.ref, confirmed: !r.bizumConfirmed })
+              }
+            >
+              {r.bizumConfirmed ? 'Quitar marca de Bizum' : 'Marcar como Bizum'}
+            </button>
+          )}
         {r.editable && (
           <details>
             <summary>Editar categoría</summary>

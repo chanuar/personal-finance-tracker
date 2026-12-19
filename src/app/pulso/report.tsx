@@ -20,7 +20,7 @@ export const sum = (rows: Row[], value: (row: Row) => number) =>
   rows.reduce((n, r) => n + value(r), 0);
 export const gross = (rows: Row[], sign: number) => sum(rows, (r) => Math.max(0, sign * r.amount));
 export const rowTitle = (r: Row) =>
-  r.note || (r.person ? (r.amount < 0 ? 'Bizum a ' : 'Bizum de ') + r.person : r.name);
+  r.note || (r.person && r.bizum ? (r.amount < 0 ? 'Bizum a ' : 'Bizum de ') + r.person : r.name);
 export const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 export function matchesRow(row: Row, term: string) {
   return fold(
