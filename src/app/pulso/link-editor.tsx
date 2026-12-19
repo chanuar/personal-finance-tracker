@@ -100,7 +100,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           classify: 'Categoría guardada',
           describe: 'Descripción guardada',
           unlink: 'Vínculo eliminado',
-          'top-up': 'Traspaso confirmado',
+          transfer: 'Traspaso confirmado',
           reimburse: 'Reembolso vinculado',
         }[edit.action],
       );
@@ -126,12 +126,14 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           : source
             ? String(new FormData(source).get('note') ?? '')
             : undefined;
+      const incoming = r.amount > 0;
+      const otherMonth = target.date.slice(0, 7);
       return persist({
         action,
-        month,
-        credit: r.ref,
-        purchaseMonth: target.date.slice(0, 7),
-        debit: target.ref,
+        month: incoming ? month : otherMonth,
+        credit: incoming ? r.ref : target.ref,
+        purchaseMonth: incoming ? otherMonth : month,
+        debit: incoming ? target.ref : r.ref,
         amount: value,
         note,
       });
@@ -148,7 +150,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
         {r.kind === 'income' &&
           r.income > 0 &&
           !r.allocated &&
-          !r.topUp &&
+          !r.transfer &&
           (!r.bizum || r.bizumConfirmed) && (
             <button
               className="textlink"
@@ -223,27 +225,45 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
         <input name="note" autoComplete="off" maxLength={300} placeholder="Añade un detalle" />
       </label>
     );
-    if (r.kind !== 'income' || (!r.bizum && !r.topUp))
+    const linked = r.links[0];
+    if (r.kind === 'transfer' && linked?.otherRef) {
+      const target = { ref: linked.otherRef, date: linked.date };
       return (
-        <>
+        <div className="link-editor">
           {description}
+          <details>
+            <summary>Desvincular traspaso</summary>
+            <p>
+              Los dos movimientos volverán a contabilizarse por separado.
+              {linked.note ? ' También se borrará la descripción del vínculo.' : ''}
+            </p>
+            <button
+              className="confirm"
+              disabled={saving}
+              onClick={() => submit('unlink', target, Math.abs(r.amount), linked.note ?? '')}
+            >
+              Confirmar desvinculación
+            </button>
+          </details>
           {message}
-        </>
+        </div>
       );
-    const topUp = r.topUp;
-    if (topUp)
+    }
+    const transfer = r.transfer;
+    if (transfer)
       return (
         <div className="link-editor">
           <h3>¿Es un traspaso propio?</h3>
           <p>
-            Hay un cargo de {format(r.amount)} en {topUp.bank} del {date(topUp.date)}. Al confirmar,
-            ambos movimientos quedarán fuera de ingresos y gastos.
+            Hay un {r.amount > 0 ? 'cargo' : 'abono'} de {format(Math.abs(r.amount))} en{' '}
+            {transfer.bank} del {date(transfer.date)}. Al confirmar, ambos movimientos quedarán
+            fuera de ingresos y gastos.
           </p>
           {description}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void submit('top-up', topUp, r.amount, e.currentTarget);
+              void submit('transfer', transfer, Math.abs(r.amount), e.currentTarget);
             }}
           >
             {linkNote}
@@ -255,6 +275,13 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
         </div>
       );
 
+    if (r.kind !== 'income' || !r.bizum)
+      return (
+        <>
+          {description}
+          {message}
+        </>
+      );
     const options = period ? other?.rows : v.rows;
     const purchases = options?.filter(
       (p) => p.kind === 'expense' && p.spend > 0 && !r.links.some((l) => l.purchase?.ref === p.ref),

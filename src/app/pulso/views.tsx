@@ -236,6 +236,9 @@ function headline(v: View, plus: number, minus: number, bizum = false) {
 
 export function accounts(v: View, browse: Browse) {
   const { totals, banks, rows, format, list } = v;
+  const pending = rows.filter(
+    (r) => r.transfer && (r.amount > 0 || !r.transfer.date.startsWith(v.month)),
+  );
   return (
     <>
       {headline(v, totals.cashInMinor, totals.cashOutMinor)}
@@ -286,6 +289,22 @@ export function accounts(v: View, browse: Browse) {
           Salidas
         </span>
       </div>
+      {pending.length > 0 && (
+        <>
+          <div className="section-title">
+            <h2>Traspasos por confirmar</h2>
+          </div>
+          {list(
+            pending.map((r) => ({
+              ...r,
+              name:
+                r.amount > 0
+                  ? r.transfer!.bank + ' → ' + r.bank
+                  : r.bank + ' → ' + r.transfer!.bank,
+            })),
+          )}
+        </>
+      )}
       <div className="section-title">
         <h2>Traspasos entre cuentas</h2>
       </div>
