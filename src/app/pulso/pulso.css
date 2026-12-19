@@ -1064,8 +1064,9 @@
     border-radius: 12px;
     font-size: 14px;
     text-align: left;
-    h3 {
+    h2 {
       margin: 0;
+      font-size: 17px;
     }
     [role='status'] {
       color: var(--hi);

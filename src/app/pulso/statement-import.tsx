@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { StatementReview } from '../../server/statements/preview';
 import { icon } from './icons';
 
@@ -7,10 +7,16 @@ const date = (value: string) =>
 
 export function StatementImport({ onImport }: { onImport: () => void }) {
   const picker = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const reviewPanel = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<StatementReview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (document.activeElement === document.body) reviewPanel.current?.focus();
+  }, [preview, error]);
   function reset() {
+    trigger.current?.focus();
     if (picker.current) picker.current.value = '';
     setPreview(undefined);
     setError('');
@@ -61,6 +67,7 @@ export function StatementImport({ onImport }: { onImport: () => void }) {
         onChange={() => void review()}
       />
       <button
+        ref={trigger}
         className="textlink import-pdf"
         disabled={busy}
         onClick={() => {
@@ -72,9 +79,14 @@ export function StatementImport({ onImport }: { onImport: () => void }) {
         {busy ? (preview ? 'Guardando…' : 'Revisando…') : 'Importar PDF'}
       </button>
       {(preview || error) && (
-        <section className="statement link-editor" aria-label="Extracto de Trade Republic">
+        <section
+          className="statement link-editor"
+          aria-label="Extracto de Trade Republic"
+          tabIndex={-1}
+          ref={reviewPanel}
+        >
           <div className="between">
-            <h3>Trade Republic</h3>
+            <h2>Trade Republic</h2>
             <button className="icon" aria-label="Cerrar extracto" disabled={busy} onClick={reset}>
               {icon('close')}
             </button>
