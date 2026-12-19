@@ -96,7 +96,7 @@ The importer identifies accounts by a hash of the IBAN. Reimporting the same fil
 <details>
 <summary>How monthly totals work</summary>
 
-The server classifies transactions and calculates monthly totals. Open a suggested Revolut top-up to confirm the matching card charge as an internal transfer. This option requires a unique match with supporting evidence. General transfer review is still a server-side operation.
+The server classifies transactions and calculates monthly totals. Open **Cuentas** and look under **Traspasos por confirmar** for unique matches across your accounts, including card top-ups. Review either side to confirm the pair. **Desvincular traspaso** restores both entries to their original treatment and removes the shared link description. Individual notes stay intact.
 
 - `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. New purchases are identified by insertion order, including older transactions imported later. Bizum identifies a payment method and never creates a merchant rule.
 - `monthlySummary` groups by booking month and currency. Cash flow uses the actual dates of receipts and payments. Savings use income minus net spending. Interest counts as income and financing payments count as spending. Investment purchases and sales affect cash flow only.
