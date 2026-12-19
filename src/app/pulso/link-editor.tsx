@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { LinkEdit, Report } from '../../server/dashboard';
+import type { LinkEdit, Report, DescriptionEdit } from '../../server/dashboard';
 import type { Row } from './daily';
 import type { Detail } from './detail';
-import { date, type View } from './report';
+import { date, fold, matchesRow, rowTitle, type View } from './report';
 
 export async function readReport(
   period: { month?: string; currency?: string },
@@ -69,26 +69,13 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
   }, [notice]);
 
   function editor(v: View, r: Row) {
-    if (r.kind !== 'income' || (!r.bizum && !r.topUp)) return null;
-    if (hidden) return <p className="hint">Muestra los importes para revisar vínculos.</p>;
+    if (hidden) return null;
     const { month, currency, unit, format } = v;
-    async function submit(
-      action: LinkEdit['action'],
-      target: { ref: string; date: string },
-      value: number,
-    ) {
+    async function persist(edit: LinkEdit | DescriptionEdit) {
       if (saving) return;
       save(true);
       setError('');
       notify('');
-      const edit: LinkEdit = {
-        action,
-        month,
-        credit: r.ref,
-        purchaseMonth: target.date.slice(0, 7),
-        debit: target.ref,
-        amount: value,
-      };
       try {
         const res = await fetch('/api/dashboard', {
           method: 'PATCH',
@@ -96,16 +83,18 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           body: JSON.stringify(edit),
         });
         if (res.status === 409) {
-          setError('El vínculo ya no está disponible. Actualiza el panel y revisa los importes.');
+          setError('El movimiento ha cambiado. Actualiza el panel e inténtalo de nuevo.');
           return;
         }
         if (!res.ok) throw new Error();
         notify(
-          action === 'unlink'
-            ? 'Vínculo eliminado'
-            : action === 'top-up'
-              ? 'Traspaso confirmado'
-              : 'Reembolso vinculado',
+          edit.action === 'describe'
+            ? 'Descripción guardada'
+            : edit.action === 'unlink'
+              ? 'Vínculo eliminado'
+              : edit.action === 'top-up'
+                ? 'Traspaso confirmado'
+                : 'Reembolso vinculado',
         );
         refresh();
       } catch {
@@ -114,7 +103,95 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
         save(false);
       }
     }
+    function submit(
+      action: LinkEdit['action'],
+      target: { ref: string; date: string },
+      value: number,
+      source?: HTMLFormElement | string,
+    ) {
+      const note =
+        typeof source === 'string'
+          ? source
+          : source
+            ? String(new FormData(source).get('note') ?? '')
+            : undefined;
+      return persist({
+        action,
+        month,
+        credit: r.ref,
+        purchaseMonth: target.date.slice(0, 7),
+        debit: target.ref,
+        amount: value,
+        note,
+      });
+    }
     const message = error && <p role="alert">{error}</p>;
+    const description = (
+      <div className="link-editor" key={r.ref}>
+        <details>
+          <summary>
+            {r.note || r.links.some((l) => l.note) ? 'Editar' : 'Añadir'}{' '}
+            {r.links.length ? 'descripciones' : 'descripción'}
+          </summary>
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              const links = r.links.map((link, i) => ({
+                ref: link.ref,
+                note: String(form.get('link' + i) ?? ''),
+              }));
+              void persist({
+                action: 'describe',
+                month,
+                entry: r.ref,
+                note: String(form.get('note') ?? ''),
+                links,
+              });
+            }}
+          >
+            <label>
+              Descripción del movimiento
+              <input
+                name="note"
+                maxLength={300}
+                defaultValue={r.note ?? ''}
+                placeholder="Ej. Comida de equipo"
+              />
+            </label>
+            {r.links.map((link, i) => (
+              <label key={link.ref}>
+                Vínculo con {link.purchase?.name ?? link.person ?? link.bank} · {date(link.date)} ·{' '}
+                {format(Math.abs(link.amount))}
+                <input
+                  name={'link' + i}
+                  maxLength={300}
+                  defaultValue={link.note ?? ''}
+                  placeholder="Descripción del vínculo"
+                />
+              </label>
+            ))}
+            <button className="confirm" disabled={saving}>
+              Guardar
+            </button>
+          </form>
+        </details>
+      </div>
+    );
+    const linkNote = (
+      <label>
+        Descripción del vínculo (opcional)
+        <input name="note" autoComplete="off" maxLength={300} placeholder="Añade un detalle" />
+      </label>
+    );
+    if (r.kind !== 'income' || (!r.bizum && !r.topUp))
+      return (
+        <>
+          {description}
+          {message}
+        </>
+      );
     const topUp = r.topUp;
     if (topUp)
       return (
@@ -124,13 +201,18 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
             Hay un cargo de {format(r.amount)} en {topUp.bank} del {date(topUp.date)}. Al confirmar,
             ambos movimientos quedarán fuera de ingresos y gastos.
           </p>
-          <button
-            className="confirm"
-            disabled={saving}
-            onClick={() => submit('top-up', topUp, r.amount)}
+          {description}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit('top-up', topUp, r.amount, e.currentTarget);
+            }}
           >
-            Confirmar traspaso
-          </button>
+            {linkNote}
+            <button className="confirm" disabled={saving}>
+              Confirmar traspaso
+            </button>
+          </form>
           {message}
         </div>
       );
@@ -142,23 +224,24 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     const purchase = purchases?.find((p) => p.ref === selected);
     const max = Math.min(r.income, purchase?.spend ?? 0);
     const value = minor(amount, unit);
-    const matches = purchases?.filter((p) =>
-      (p.name + ' ' + p.bank + ' ' + p.category + ' ' + date(p.date))
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+    const term = fold(query.trim());
+    const matches = purchases?.filter(
+      (p) => matchesRow(p, term) || fold(date(p.date)).includes(term),
     );
     return (
       <div className="link-editor">
+        {description}
         {r.links.map(
-          ({ purchase: target, amount }) =>
+          ({ purchase: target, amount, note }) =>
             target && (
               <button
                 className="textlink"
                 key={target.ref}
                 disabled={saving}
-                onClick={() => submit('unlink', target, -amount)}
+                onClick={() => submit('unlink', target, -amount, note ?? '')}
               >
                 Desvincular {format(-amount)} de {target.name} · {date(target.date)}
+                {note && ' y borrar la descripción del vínculo'}
               </button>
             ),
         )}
@@ -169,7 +252,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
               onSubmit={(e) => {
                 e.preventDefault();
                 if (purchase && value > 0 && value <= max)
-                  void submit('reimburse', purchase, value);
+                  void submit('reimburse', purchase, value, e.currentTarget);
               }}
             >
               <label>
@@ -229,7 +312,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
                       }}
                     >
                       <span>
-                        {p.name}
+                        {rowTitle(p)}
                         <small>
                           {date(p.date)} · {p.bank}
                         </small>
@@ -254,9 +337,10 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
                       required
                     />
                   </label>
+                  {linkNote}
                   {value > 0 && value <= max ? (
                     <p>
-                      {purchase.name} · Tu parte quedará en {format(purchase.spend - value)}.{' '}
+                      {rowTitle(purchase)} · Tu parte quedará en {format(purchase.spend - value)}.{' '}
                       {r.income === value
                         ? 'El Bizum dejará de contar como ingreso.'
                         : 'El ingreso restante será de ' + format(r.income - value) + '.'}
