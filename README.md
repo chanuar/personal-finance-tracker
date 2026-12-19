@@ -30,6 +30,10 @@ The dashboard opens the latest month with booked transactions, preferring EUR. S
 
 Open a transaction and choose **Añadir descripción** to add a personal label. Each link has its own description, editable from either side. Clear the field and save to remove it. Descriptions stay in local SQLite and do not affect classification or totals.
 
+Choose **Editar categoría** to use an existing category or create one with a color. **Sin categoría** keeps a transaction uncategorized until you change it. **Restaurar clasificación automática** lets the rules decide again. In **Movimientos**, **Sin categorizar** shows expenses with a positive remaining cost and no category. Use **Seleccionar** to edit several visible transactions together.
+
+For a recognized merchant, you can separately opt in to remembering the category for new purchases and applying it to the indicated number of matching purchases in your history. This skips manual choices, including purchases explicitly left uncategorized. A batch edit only changes the selected transactions.
+
 The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** clears the search and hides amounts, Bizum names and personal descriptions on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
 
 <details>
@@ -85,16 +89,16 @@ npm run statement -- --apply
 
 If several PDFs are present, select one with `npm run statement -- --file example.pdf`. Add `--apply` to save it. Only regular files in the local statements folder are accepted.
 
-The importer identifies accounts by a hash of the IBAN. Reimporting the same file is a no-op. For overlapping statements it compares the booking date, position within the day, running balance, amount and original description. A conflict rolls back the entire import. The PDF date is treated as the booking date. Operation dates remain unknown.
+The importer identifies accounts by a hash of the IBAN. Reimporting the same file is a no-op. For overlapping statements it compares the booking date, position within the day, running balance, amount and description. It ignores whitespace when comparing descriptions and retains both original source texts. A conflict rolls back the entire import. The PDF date is treated as the booking date. Operation dates remain unknown.
 
 </details>
 
 <details>
 <summary>How monthly totals work</summary>
 
-The server classifies transactions and calculates monthly totals. Open a suggested Revolut top-up to confirm the matching card charge as an internal transfer. This option requires a unique match with supporting evidence. Category editing and general transfer review are still server-side operations.
+The server classifies transactions and calculates monthly totals. Open a suggested Revolut top-up to confirm the matching card charge as an internal transfer. This option requires a unique match with supporting evidence. General transfer review is still a server-side operation.
 
-- `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. Saving a preference is optional and affects matching purchases across the history. Bizum identifies a payment method and never creates a merchant rule.
+- `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. New purchases are identified by insertion order, including older transactions imported later. Bizum identifies a payment method and never creates a merchant rule.
 - `monthlySummary` groups by booking month and currency. Cash flow uses the actual dates of receipts and payments. Savings use income minus net spending. Interest counts as income and financing payments count as spending. Investment purchases and sales affect cash flow only.
 - An unlinked Bizum receipt counts as an inflow and income. A confirmed reimbursement reduces the original purchase and removes the allocated portion from income, even across months. An identifiable unlinked refund reduces spending when received. A later link moves that adjustment to the purchase month.
 - Transfer suggestions require opposite amounts, the same currency, different accounts, booking dates within five days and supporting evidence. Only a confirmed link excludes both sides from cash flow and savings.
