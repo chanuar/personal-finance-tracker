@@ -76,7 +76,11 @@ While the page is open, the app checks for updates. Automatic requests are space
 <details>
 <summary>Import a Trade Republic statement</summary>
 
-Place a text-based Spanish PDF for a Trade Republic EUR current account with a Spanish IBAN in the local `statements/` folder. This step works offline without bank credentials.
+Use a text-based Spanish PDF for a Trade Republic EUR current account with a Spanish IBAN. This step works offline without bank credentials.
+
+In **Movimientos**, choose **Importar PDF** and select a file up to 20 MB. The local server previews the import on an in-memory copy of SQLite. Review the counts of new, matching and unresolved transactions. Duplicates and conflicting statements cannot be confirmed. If the file or database changes, preview it again. **Confirmar importación** creates a verified SQLite backup alongside the local database before saving. The app does not save a copy of the PDF.
+
+For the command line, place the PDF in the local `statements/` folder.
 
 Run `npm run statement` to validate the PDF without opening the database. PDF.js reads the columns by position. The importer checks each running balance and reconciles the opening balance, credits, debits and closing balance. It prints counts and keeps descriptions and amounts private.
 
