@@ -8,23 +8,13 @@ import {
 } from '../../../server/dashboard';
 import { openDatabase, hasFinancialSchema } from '../../../server/database/client';
 import { storagePaths } from '../../../server/storage';
+import { isLocal } from '../local';
 
 const validMonth = (month: unknown) =>
   typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 const validRef = (ref: unknown) => typeof ref === 'string' && /^[a-f0-9]{64}$/.test(ref);
 const validNote = (note: unknown) =>
   typeof note === 'string' && note.length <= 300 && !/\p{Cc}/u.test(note);
-
-function isLocal(request: Request) {
-  const host = request.headers.get('host');
-  const protocol = process.env.LOCAL_BANK_HTTPS === '1' ? 'https' : 'http';
-  return (
-    host &&
-    /^(localhost|127\.0\.0\.1):\d+$/.test(host) &&
-    request.headers.get('origin') === protocol + '://' + host &&
-    request.headers.get('content-type') === 'application/json'
-  );
-}
 
 export async function PATCH(request: Request) {
   if (!isLocal(request)) return new Response(null, { status: 403 });
