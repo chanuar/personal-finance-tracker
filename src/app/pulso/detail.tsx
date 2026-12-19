@@ -187,7 +187,17 @@ export function detail(
         <div className="facts">
           {fact('Cuenta', r.bank)}
           {fact('Fecha', fullDate(r.date))}
-          {fact('Categoría', r.category)}
+          {fact(
+            'Categoría',
+            <>
+              {r.category}
+              {r.categoryOrigin && (
+                <small className="category-origin">
+                  {r.categoryOrigin === 'manual' ? 'Manual' : 'Automática'}
+                </small>
+              )}
+            </>,
+          )}
           {r.bizum && fact('Método', 'Bizum')}
           {r.person && fact(r.amount < 0 ? 'Destinatario' : 'Remitente', r.person)}
         </div>

@@ -3,7 +3,7 @@ import type { Report } from '../../server/dashboard';
 import { daily, type Row } from './daily';
 import { icon, type Icon } from './icons';
 
-const palette = ['#d6f781', '#aaafff', '#ffac85', '#70d6bd', '#efa6cf', '#f3d288'];
+export const palette = ['#d6f781', '#aaafff', '#ffac85', '#70d6bd', '#efa6cf', '#f3d288'];
 const symbols = new Map<string, Icon>([
   ['Casa', 'home'],
   ['Vivienda', 'home'],
@@ -43,6 +43,7 @@ const glyph = (r: Row) =>
 
 export function view(report: Report, hidden: boolean, open: (index: number) => void) {
   const { month, currency } = report;
+  const colors = new Map(report.options.map((c) => [c.name, c.color]));
   const rows = hidden
     ? report.rows.map((r) => ({
         ...r,
@@ -126,6 +127,7 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
               <i
                 style={{
                   background:
+                    colors.get(r.category) ??
                     palette[categories.findIndex((g) => g.name === r.category) % palette.length],
                 }}
               />
@@ -143,6 +145,7 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
     );
   return {
     ...report,
+    colors,
     rows,
     period,
     monthName,
@@ -160,9 +163,9 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
 }
 
 export type View = ReturnType<typeof view>;
-export function categoryStyle(index: number, ratio: number) {
+export function categoryStyle(index: number, ratio: number, color?: string | null) {
   return {
-    '--c': palette[index % palette.length],
+    '--c': color ?? palette[index % palette.length],
     '--frac': Math.abs(ratio) * 100 + '%',
   } as CSSProperties;
 }

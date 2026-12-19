@@ -1405,6 +1405,44 @@
     background: #272d20;
     border: 1px solid #49583a;
   }
+  .category-origin {
+    display: block;
+    font-weight: 400;
+  }
+  .category-form {
+    select {
+      overflow: hidden;
+    }
+    .check,
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    input[type='checkbox'] {
+      flex: none;
+      width: 17px;
+      height: 17px;
+      accent-color: var(--hi);
+      margin: 0;
+    }
+    .swatches input {
+      appearance: none;
+      cursor: pointer;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      padding: 0;
+      margin: 4px;
+      border: none;
+    }
+    .swatches input:checked {
+      box-shadow:
+        0 0 0 3px var(--bg),
+        0 0 0 5px var(--fg);
+    }
+  }
   .link-editor {
     margin-top: 22px;
     overflow-wrap: anywhere;

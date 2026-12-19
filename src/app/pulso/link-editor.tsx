@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { LinkEdit, Report, DescriptionEdit } from '../../server/dashboard';
+import type { LinkEdit, Report, DescriptionEdit, CategoryEdit } from '../../server/dashboard';
+import { CategoryForm } from './category-form';
 import type { Row } from './daily';
 import type { Detail } from './detail';
 import { date, fold, matchesRow, rowTitle, type View } from './report';
@@ -68,41 +69,43 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     return () => clearTimeout(timer);
   }, [notice]);
 
-  function editor(v: View, r: Row) {
-    if (hidden) return null;
-    const { month, currency, unit, format } = v;
-    async function persist(edit: LinkEdit | DescriptionEdit) {
-      if (saving) return;
-      save(true);
-      setError('');
-      notify('');
-      try {
-        const res = await fetch('/api/dashboard', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(edit),
-        });
-        if (res.status === 409) {
-          setError('El movimiento ha cambiado. Actualiza el panel e inténtalo de nuevo.');
-          return;
-        }
-        if (!res.ok) throw new Error();
-        notify(
-          edit.action === 'describe'
+  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit) {
+    if (saving) return;
+    save(true);
+    setError('');
+    notify('');
+    try {
+      const res = await fetch('/api/dashboard', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(edit),
+      });
+      if (res.status === 409) {
+        setError('El movimiento ha cambiado. Actualiza el panel e inténtalo de nuevo.');
+        return;
+      }
+      if (!res.ok) throw new Error();
+      notify(
+        edit.action === 'classify'
+          ? 'Categoría guardada'
+          : edit.action === 'describe'
             ? 'Descripción guardada'
             : edit.action === 'unlink'
               ? 'Vínculo eliminado'
               : edit.action === 'top-up'
                 ? 'Traspaso confirmado'
                 : 'Reembolso vinculado',
-        );
-        refresh();
-      } catch {
-        setError('No se pudo confirmar el cambio. Actualiza el panel antes de reintentar.');
-      } finally {
-        save(false);
-      }
+      );
+      refresh();
+    } catch {
+      setError('No se pudo confirmar el cambio. Actualiza el panel antes de reintentar.');
+    } finally {
+      save(false);
     }
+  }
+  function editor(v: View, r: Row) {
+    if (hidden) return null;
+    const { month, currency, unit, format } = v;
     function submit(
       action: LinkEdit['action'],
       target: { ref: string; date: string },
@@ -128,6 +131,12 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     const message = error && <p role="alert">{error}</p>;
     const description = (
       <div className="link-editor" key={r.ref}>
+        {r.editable && (
+          <details>
+            <summary>Editar categoría</summary>
+            <CategoryForm report={v} entries={[r.ref]} row={r} saving={saving} persist={persist} />
+          </details>
+        )}
         <details>
           <summary>
             {r.note || r.links.some((l) => l.note) ? 'Editar' : 'Añadir'}{' '}

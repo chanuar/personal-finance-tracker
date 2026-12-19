@@ -14,7 +14,7 @@ import {
 export type Filters = { bank?: string; category?: string; kind?: string; query?: string };
 type Browse = (filters?: Filters) => void;
 
-export function breakdown({ groups, rows, totals, money, list }: View, browse: Browse) {
+export function breakdown({ groups, rows, totals, money, list, colors }: View, browse: Browse) {
   const max = Math.max(...groups.map((g) => Math.abs(g.amount)));
   return (
     <div className="lower">
@@ -35,7 +35,7 @@ export function breakdown({ groups, rows, totals, money, list }: View, browse: B
             key={name}
             onClick={() => browse({ category: name, kind: 'spend' })}
             className="cat"
-            style={categoryStyle(i, amount / max)}
+            style={categoryStyle(i, amount / max, colors.get(name))}
           >
             <span>{name}</span>
             <span className="track" />
