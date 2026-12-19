@@ -4,6 +4,7 @@
   --fg: #f4f4f1;
   --dim: #a4a6ad;
   --line: #2c2e31;
+  --control: #747881;
   --hi: #d3fb76;
   --pos: var(--hi);
   color-scheme: dark;
@@ -438,6 +439,7 @@
   .options [aria-pressed='true'] {
     background: #37393f;
     color: var(--fg);
+    box-shadow: inset 0 -2px var(--hi);
   }
   .graph-head {
     display: flex;
@@ -911,7 +913,7 @@
     flex: 1;
     min-width: 210px;
     color: var(--dim);
-    border: 1px solid #34363c;
+    border: 1px solid var(--control);
     border-radius: 9px;
   }
   .search input,
@@ -938,7 +940,7 @@
   select {
     background: #1b1c20;
     border-radius: 9px;
-    border: 1px solid #34363c;
+    border: 1px solid var(--control);
     padding: 0 10px;
     width: auto;
     cursor: pointer;
@@ -957,7 +959,7 @@
       transition: border-color 150ms;
     }
     select:hover {
-      border-color: #565960;
+      border-color: var(--dim);
     }
     select:open {
       border-color: var(--hi);
@@ -1010,7 +1012,10 @@
     }
     option:is(:hover, :focus-visible) {
       background: #2b2d32;
-      outline: none;
+    }
+    option:focus-visible {
+      outline: 2px solid var(--hi);
+      outline-offset: -2px;
     }
     option:checked {
       background: #293022;
@@ -1110,7 +1115,7 @@
   .pending {
     font-size: 14px;
     color: var(--dim);
-    border: 1px solid #393b42;
+    border: 1px solid var(--control);
     padding: 6px 10px 6px 14px;
     border-radius: 24px;
     b {
@@ -1124,6 +1129,9 @@
       border-color: var(--hi);
       background: #22291c;
     }
+  }
+  .workspace:has(.row:focus-visible) .bulk {
+    position: static;
   }
   .link-editor.bulk {
     position: sticky;
@@ -1691,7 +1699,7 @@
       padding: 10px 12px;
       width: 100%;
       min-width: 0;
-      border: 1px solid #41444a;
+      border: 1px solid var(--control);
       background: #121315;
       border-radius: 8px;
       font-size: 14px;
@@ -1715,6 +1723,7 @@
     .mini[aria-pressed='true'] {
       background: #293022;
       color: var(--hi);
+      border-left: 3px solid currentColor;
       border-radius: 8px;
     }
     .confirm {
