@@ -69,6 +69,8 @@ npm run bank
 
 Open [bank settings](https://localhost:3000/?settings=1) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
 
+**Cuentas** shows the last successful sync and consent status for each connected bank. If one bank fails, the page identifies it and refreshes the others. While the browser is offline, you can still browse stored history with the local server running. Automatic checks resume when connectivity returns.
+
 While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
 
 </details>
