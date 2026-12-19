@@ -23,6 +23,7 @@ type Entry = Pick<
   | 'note'
   | 'kindOverride'
   | 'categoryOrigin'
+  | 'categoryCleared'
 > & {
   date: string;
   bank: string;
@@ -36,15 +37,20 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
   const start = month + '-01';
   return db.transaction((tx) => {
     const saved = tx
-      .select({ merchant: merchantRules.merchant, name: categories.name })
+      .select({
+        merchant: merchantRules.merchant,
+        name: categories.name,
+        afterId: merchantRules.afterId,
+      })
       .from(merchantRules)
       .innerJoin(categories, eq(categories.id, merchantRules.categoryId))
       .all();
-    const preferences = new Map(saved.map((r) => [r.merchant, r.name]));
+    const preferences = new Map(saved.map((r) => [r.merchant, r]));
     const rows = tx.all<Entry>(sql`
       select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty, t.note,
         t.details as description, t.booking_date as date, b.name as bank,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
+        t.category_cleared as categoryCleared,
         exists (select 1 from ${transactionLinks} where kind = 'transfer'
           and (debit_id = t.id or credit_id = t.id)) as transfer,
         coalesce((select sum(amount_minor) from ${transactionLinks} where kind = 'reimbursement'
@@ -61,10 +67,11 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
       const kind = row.transfer ? ('transfer' as const) : inferred;
       const flow = row.transfer ? 0 : amountMinor;
       const remaining = flow < 0 ? flow + allocated : flow - allocated;
-      const manual = row.categoryOrigin === 'manual';
-      const category = manual
-        ? row.category
-        : (preferences.get(merchant) ?? row.category ?? suggestion);
+      const manual = row.categoryCleared || row.categoryOrigin === 'manual';
+      const rule = preferences.get(merchant);
+      const category = row.categoryCleared
+        ? null
+        : (row.category ?? (rule && id > rule.afterId ? rule.name : suggestion));
       return {
         id,
         currency,
@@ -84,7 +91,7 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
         income: kind === 'income' || kind === 'interest' ? remaining : 0,
         spend: kind === 'expense' || kind === 'financing' || kind === 'refund' ? -remaining : 0,
         category: row.transfer ? null : category,
-        categoryOrigin: row.transfer || !category ? null : manual ? 'manual' : 'rule',
+        categoryOrigin: row.transfer ? null : manual ? 'manual' : category ? 'rule' : null,
       };
     });
   });

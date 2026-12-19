@@ -49,19 +49,80 @@ test('requires a local origin for dashboard reads and disables caching', async (
   expect(await response.json()).toBeNull();
 });
 
+const origin = 'https://localhost:3000';
+const patch = async (body: object, from = origin) =>
+  (
+    await PATCH(
+      new Request(origin + '/api/dashboard', {
+        method: 'PATCH',
+        headers: { host: 'localhost:3000', origin: from, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    )
+  ).status;
+test('applies a category to a current selection atomically and leaves totals intact', async () => {
+  vi.stubEnv('LOCAL_BANK_HTTPS', '1');
+  const db = openDatabase(storagePaths().database);
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts).values({ bankId: 1, name: 'Test', currency: 'EUR' }).run();
+    const row = {
+      accountId: 1,
+      currency: 'EUR',
+      bookingDate: '2025-03-01',
+      status: 'booked',
+      amountMinor: -100,
+    } as const;
+    db.insert(transactions)
+      .values([row, { ...row, description: 'Bizum' }, { ...row, kindOverride: 'investment' }])
+      .run();
+    const report = () => dashboard(db)!;
+    const [investment, a, b] = report().rows.map((r) => r.ref);
+    const edit = {
+      action: 'classify',
+      month: '2025-03',
+      entries: [a, b],
+      category: 'Equipo',
+      color: '#abcf00',
+    };
+    expect(await patch(edit, 'https://outside.test')).toBe(403);
+    for (const invalid of [
+      { category: ' ' },
+      { category: 'Sin categoría' },
+      { category: 'a'.repeat(81) },
+      { color: 'red' },
+      { entries: [a, a] },
+      { entries: [] },
+      { remember: true },
+      { history: -1 },
+      { automatic: true },
+    ]) {
+      expect(await patch({ ...edit, ...invalid })).toBe(400);
+    }
+    expect(await patch({ ...edit, entries: [a, investment] })).toBe(409);
+    expect(report().rows.filter((r) => r.pending)).toHaveLength(2);
+    expect(await patch(edit)).toBe(204);
+    expect(report().totals).toMatchObject({
+      expensesMinor: 200,
+      cashFlowMinor: -300,
+      spendingByCategory: [{ category: 'Equipo', amountMinor: 200 }],
+    });
+    expect(await patch({ ...edit, entries: [a, report().rows[2]!.ref], category: 'Otro' })).toBe(
+      409,
+    );
+    expect(
+      report()
+        .rows.slice(1)
+        .every((r) => r.category === 'Equipo' && !r.pending),
+    ).toBe(true);
+  } finally {
+    db.$client.close();
+  }
+});
+
 test('links and removes a partial Bizum across months and rejects stale or incompatible edits', async () => {
   vi.stubEnv('LOCAL_BANK_HTTPS', '1');
-  const origin = 'https://localhost:3000';
-  const patch = async (body: object, from = origin) =>
-    (
-      await PATCH(
-        new Request(origin + '/api/dashboard', {
-          method: 'PATCH',
-          headers: { host: 'localhost:3000', origin: from, 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-      )
-    ).status;
   const db = openDatabase(storagePaths().database);
   try {
     migrate(db, { migrationsFolder: 'drizzle' });

@@ -2,7 +2,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
 import { setClassification } from './classification';
-import { dashboard, editLink } from './dashboard';
+import { dashboard, editCategories, editLink } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries, monthlySummary } from './monthly-summary';
@@ -275,6 +275,81 @@ test('learns normalized merchant preferences only when requested and never repla
   expect(categories()).toEqual(['Personal', 'Ocio', 'Ocio', 'Restauración', null]);
   setClassification(db, 2, { category: null, remember: true });
   expect(categories()).toEqual(['Personal', 'Restauración', 'Restauración', 'Restauración', null]);
+});
+
+test('keeps new merchant choices separate from history and protects manual decisions', () => {
+  const purchase = { ...entry, amountMinor: -100, description: 'Tarjeta Café Norte' };
+  db.insert(transactions)
+    .values([
+      { ...purchase, bookingDate: '2026-11-01' },
+      purchase,
+      purchase,
+      purchase,
+      { ...purchase, description: 'Bizum', counterparty: 'Café Norte' },
+      { ...purchase, description: 'Transferencia Café Norte' },
+      { ...purchase, description: 'Tarjeta' },
+    ])
+    .run();
+  setClassification(db, 2, { category: 'Personal' });
+  const report = () => dashboard(db, '2026-12')!;
+  const refs = () =>
+    report()
+      .rows.reverse()
+      .map((r) => r.ref);
+  const categories = () => monthlyEntries(db, '2026-12').map((e) => e.category);
+  const base = {
+    action: 'classify',
+    month: '2026-12',
+    entries: [refs()[1]!],
+    category: null,
+  } as const;
+  expect(editCategories(db, { ...base, entries: [refs()[1]!] })).toBe(true);
+  expect(report().rows.at(-2)).toMatchObject({ pending: true, categoryOrigin: 'manual' });
+  const edit = {
+    action: 'classify' as const,
+    month: base.month,
+    entries: [refs()[2]!],
+    category: 'Trabajo',
+    color: '#abcdef',
+    remember: true,
+  };
+  expect(report().rows.at(-3)?.sameMerchant).toBe(1);
+  for (const ref of refs().slice(3))
+    expect(editCategories(db, { ...edit, entries: [ref] })).toBe(false);
+  expect(editCategories(db, { ...edit, history: 2 })).toBe(false);
+  expect(editCategories(db, edit)).toBe(true);
+  expect(report().options).toContainEqual({ name: 'Trabajo', color: '#abcdef' });
+  expect(monthlyEntries(db, '2026-11')[0]?.category).toBe('Restauración');
+  db.insert(transactions)
+    .values({ ...purchase, description: 'CAFE NORTE' })
+    .run();
+  expect(categories()).toEqual(['Personal', null, 'Trabajo', null, null, null, 'Trabajo']);
+  const replace = { ...edit, entries: [refs()[2]!], category: 'Ocio', color: undefined };
+  expect(editCategories(db, replace)).toBe(true);
+  db.insert(transactions).values(purchase).run();
+  expect(categories().slice(-2)).toEqual(['Trabajo', 'Ocio']);
+  expect(
+    editCategories(db, {
+      ...replace,
+      remember: false,
+      category: 'Compras',
+      entries: [refs()[2]!],
+      history: 3,
+    }),
+  ).toBe(true);
+  expect(monthlyEntries(db, '2026-11')[0]?.category).toBe('Compras');
+  expect(categories()).toEqual([
+    'Personal',
+    null,
+    'Compras',
+    null,
+    null,
+    null,
+    'Compras',
+    'Compras',
+  ]);
+  expect(editCategories(db, { ...base, entries: [refs()[1]!], automatic: true })).toBe(true);
+  expect(categories()[1]).toBe('Restauración');
 });
 
 test('suggests cross-month top-ups, flags repeated amounts and excludes only confirmed pairs', () => {

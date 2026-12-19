@@ -1,8 +1,16 @@
 import 'server-only';
 
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { openDatabase } from './database/client';
-import { categories, merchantRules, transactions, transactionSources } from './database/schema';
+import {
+  categories,
+  merchantRules,
+  transactions,
+  transactionSources,
+  transactionLinks,
+} from './database/schema';
+
+type Database = ReturnType<typeof openDatabase>;
 
 type Posting = Pick<
   typeof transactions.$inferSelect,
@@ -41,6 +49,14 @@ const rules: [RegExp, string][] = [
   [/\b(AMAZON|ZARA|IKEA|DECATHLON)\b/, 'Compras'],
   [/\b(CINE|CINES|TEATRO)\b/, 'Ocio'],
   [/\b(HOTEL|AIRBNB|RYANAIR|VUELING)\b/, 'Viajes'],
+];
+
+export const standardCategories = [
+  ...rules.map(([, name]) => name),
+  'Nómina',
+  'Dividendo',
+  'Vivienda',
+  'Personal',
 ];
 
 function inferKind(debit: boolean, text: string, bizum: boolean): Kind {
@@ -93,6 +109,64 @@ export function classify(row: Posting) {
   return { kind, bizum, merchant, suggestion };
 }
 
+export function merchantHistory(tx: Pick<Database, 'all'>) {
+  const rows = tx.all<Posting & { id: number }>(sql`
+    select id, amount_minor as amountMinor, details as description, counterparty, kind_override as kindOverride
+    from ${postingsWithDetails} p
+    where status='booked' and amount_minor<0 and not category_cleared
+      and category_origin is not 'manual'
+      and not exists (select 1 from ${transactionLinks} where kind='transfer'
+        and debit_id=p.id)
+  `);
+  const history = new Map<string, number[]>();
+  for (const row of rows) {
+    const { merchant } = classify(row);
+    if (!merchant) continue;
+    const ids = history.get(merchant) ?? [];
+    ids.push(row.id);
+    history.set(merchant, ids);
+  }
+  return history;
+}
+
+export function saveCategory(
+  tx: Pick<Database, 'insert' | 'select'>,
+  name: string,
+  color?: string,
+) {
+  if (!name || name.length > 80 || /\p{Cc}/u.test(name)) throw new RangeError('Invalid category');
+  tx.insert(categories).values({ name, color }).onConflictDoNothing().run();
+  return tx.select().from(categories).where(eq(categories.name, name)).get()!.id;
+}
+
+export function rememberCategory(
+  tx: Pick<Database, 'select' | 'insert' | 'update' | 'get'>,
+  merchant: string,
+  categoryId: number,
+  history: number[],
+) {
+  const previous = tx
+    .select()
+    .from(merchantRules)
+    .where(eq(merchantRules.merchant, merchant))
+    .get();
+  if (previous) {
+    const affected = history.filter((id) => id > previous.afterId);
+    if (affected.length)
+      tx.update(transactions)
+        .set({ categoryId: previous.categoryId, categoryOrigin: 'rule' })
+        .where(and(inArray(transactions.id, affected), isNull(transactions.categoryId)))
+        .run();
+  }
+  const { afterId } = tx.get<{ afterId: number }>(
+    sql`select max(id) as afterId from ${transactions}`,
+  )!;
+  tx.insert(merchantRules)
+    .values({ merchant, categoryId, afterId })
+    .onConflictDoUpdate({ target: merchantRules.merchant, set: { categoryId, afterId } })
+    .run();
+}
+
 export function setClassification(
   db: ReturnType<typeof openDatabase>,
   id: number,
@@ -117,11 +191,7 @@ export function setClassification(
       categoryId = null;
       categoryOrigin = null;
       if (edit.category !== null) {
-        const name = edit.category.trim();
-        if (!name || name.length > 80 || /\p{Cc}/u.test(name))
-          throw new RangeError('Invalid category');
-        tx.insert(categories).values({ name }).onConflictDoNothing().run();
-        categoryId = tx.select().from(categories).where(eq(categories.name, name)).get()!.id;
+        categoryId = saveCategory(tx, edit.category.trim());
         categoryOrigin = 'manual';
       }
     }
@@ -132,11 +202,16 @@ export function setClassification(
       else
         tx.insert(merchantRules)
           .values({ merchant, categoryId })
-          .onConflictDoUpdate({ target: merchantRules.merchant, set: { categoryId } })
+          .onConflictDoUpdate({ target: merchantRules.merchant, set: { categoryId, afterId: 0 } })
           .run();
     }
     tx.update(transactions)
-      .set({ categoryId, categoryOrigin, kindOverride })
+      .set({
+        categoryId,
+        categoryOrigin,
+        kindOverride,
+        categoryCleared: edit.category === undefined ? undefined : false,
+      })
       .where(eq(transactions.id, id))
       .run();
   });

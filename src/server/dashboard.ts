@@ -1,11 +1,18 @@
 import 'server-only';
 
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
+import {
+  merchantHistory,
+  rememberCategory,
+  saveCategory,
+  standardCategories,
+} from './classification';
 import { digest } from './banking/consent';
 import type { openDatabase } from './database/client';
 import {
   accounts,
   banks,
+  categories,
   transactions,
   transactionLinks,
   transactionLinkNotes,
@@ -17,6 +24,22 @@ type Database = ReturnType<typeof openDatabase>;
 type Entry = ReturnType<typeof monthlyEntries>[number];
 
 const reference = (entry: Entry) => digest(JSON.stringify(entry));
+const editable = (e: Entry) =>
+  e.kind !== 'transfer' && e.kind !== 'investment' && !!(e.income || e.spend);
+const learnable = (e: Entry) => editable(e) && !!e.merchant;
+
+function categoryOptions(tx: Pick<Database, 'select'>) {
+  const saved = tx
+    .select({ name: categories.name, color: categories.color })
+    .from(categories)
+    .all();
+  return [
+    ...saved,
+    ...standardCategories
+      .filter((name) => !saved.some((c) => c.name === name))
+      .map((name) => ({ name, color: null })),
+  ].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
 const topUps = (db: Pick<Database, 'all'>) =>
   transferSuggestions(db).filter((p) => p.reason === 'top-up' && !p.ambiguous);
 
@@ -106,6 +129,7 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
         suggestions.set(creditId, purchase(debitId, other.date));
       }
     }
+    const matches = merchantHistory(tx);
     const rows = entries.map((entry, index) => {
       const { amountMinor, bank, date, kind, bizum, allocated, flow, income, spend, category } =
         entry;
@@ -129,12 +153,18 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
         flow,
         income,
         spend,
+        editable: editable(entry),
+        pending: spend > 0 && !category,
+        categoryOrigin: entry.categoryOrigin,
+        sameMerchant: learnable(entry)
+          ? (matches.get(entry.merchant) ?? []).filter((id) => id !== entry.id).length
+          : null,
         variable: /^(casa|vivienda|alquiler|hipoteca)$/i.test(category ?? '') ? 0 : spend,
         category:
           category ??
           (bizum && amountMinor > 0 && allocated === amountMinor
             ? 'Reembolso'
-            : kind === 'expense'
+            : kind === 'expense' || entry.categoryOrigin === 'manual'
               ? 'Sin categoría'
               : labels[kind]),
         links: links
@@ -151,11 +181,73 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
           })),
       };
     });
-    return { months, month, currencies, currency, rows, totals };
+    return { months, month, currencies, currency, rows, totals, options: categoryOptions(tx) };
   });
 }
 
 export type Report = NonNullable<ReturnType<typeof dashboard>>;
+
+export type CategoryEdit = {
+  action: 'classify';
+  month: string;
+  entries: string[];
+  category: string | null;
+  color?: string;
+  automatic?: boolean;
+  remember?: boolean;
+  history?: number;
+};
+
+export function editCategories(db: Database, edit: CategoryEdit) {
+  return db.transaction(
+    (tx) => {
+      const refs = new Set(edit.entries);
+      const rows = monthlyEntries(tx, edit.month).filter((e) => refs.has(reference(e)));
+      const entry = rows[0];
+      if (
+        !entry ||
+        rows.length !== edit.entries.length ||
+        rows.some((e) => !editable(e) || e.currency !== entry.currency)
+      )
+        return false;
+      const name = edit.category?.trim();
+      const existing =
+        name &&
+        categoryOptions(tx).find(
+          (c) => c.name.localeCompare(name, 'es', { sensitivity: 'base' }) === 0,
+        );
+      if (name && (edit.color ? existing : !existing || existing.name !== name)) return false;
+      const merchantEdit = edit.remember || edit.history !== undefined;
+      if (merchantEdit && (!name || rows.length !== 1 || !learnable(entry))) return false;
+      const history = merchantEdit
+        ? (merchantHistory(tx).get(entry.merchant) ?? []).filter((id) => id !== entry.id)
+        : [];
+      if (edit.history !== undefined && history.length !== edit.history) return false;
+      const categoryId = name ? saveCategory(tx, name, edit.color) : null;
+      if (categoryId && edit.remember) rememberCategory(tx, entry.merchant, categoryId, history);
+      if (categoryId && edit.history)
+        tx.update(transactions)
+          .set({ categoryId, categoryOrigin: 'rule' })
+          .where(inArray(transactions.id, history))
+          .run();
+      tx.update(transactions)
+        .set({
+          categoryId,
+          categoryOrigin: categoryId ? 'manual' : null,
+          categoryCleared: !categoryId && !edit.automatic,
+        })
+        .where(
+          inArray(
+            transactions.id,
+            rows.map((e) => e.id),
+          ),
+        )
+        .run();
+      return true;
+    },
+    { behavior: 'immediate' },
+  );
+}
 
 export type DescriptionEdit = {
   action: 'describe';

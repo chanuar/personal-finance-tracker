@@ -1,5 +1,6 @@
 import {
   dashboard,
+  editCategories,
   editLink,
   editDescriptions,
   type DescriptionEdit,
@@ -28,7 +29,31 @@ export async function PATCH(request: Request) {
   if (!isLocal(request)) return new Response(null, { status: 403 });
   const body = await request.json().catch(() => null);
   if (!body || !validMonth(body.month)) return new Response(null, { status: 400 });
-  if (body.action === 'describe') {
+  if (body.action === 'classify') {
+    if (
+      !Array.isArray(body.entries) ||
+      !body.entries.length ||
+      !body.entries.every(validRef) ||
+      new Set(body.entries).size !== body.entries.length ||
+      (body.category !== null &&
+        (typeof body.category !== 'string' ||
+          !body.category.trim() ||
+          body.category.length > 80 ||
+          /\p{Cc}/u.test(body.category) ||
+          /^sin categor[ií]a$/i.test(body.category.trim()))) ||
+      (body.color !== undefined &&
+        (!body.category ||
+          typeof body.color !== 'string' ||
+          !/^#[a-f0-9]{6}$/i.test(body.color))) ||
+      (body.automatic !== undefined &&
+        (typeof body.automatic !== 'boolean' || body.category !== null)) ||
+      (body.remember !== undefined && typeof body.remember !== 'boolean') ||
+      (body.history !== undefined && (!Number.isSafeInteger(body.history) || body.history <= 0)) ||
+      ((body.history !== undefined || body.remember) &&
+        (body.entries.length !== 1 || !body.category))
+    )
+      return new Response(null, { status: 400 });
+  } else if (body.action === 'describe') {
     if (
       !validRef(body.entry) ||
       !validNote(body.note) ||
@@ -52,7 +77,12 @@ export async function PATCH(request: Request) {
   try {
     const db = openDatabase(storagePaths().database);
     try {
-      const saved = body.action === 'describe' ? editDescriptions(db, body) : editLink(db, body);
+      const saved =
+        body.action === 'classify'
+          ? editCategories(db, body)
+          : body.action === 'describe'
+            ? editDescriptions(db, body)
+            : editLink(db, body);
       return new Response(null, { status: saved ? 204 : 409 });
     } finally {
       db.$client.close();
