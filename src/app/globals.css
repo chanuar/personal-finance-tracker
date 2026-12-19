@@ -62,9 +62,19 @@ dd[data-ready='false'],
 a {
   color: inherit;
 }
-.skip:not(:focus) {
-  position: absolute;
-  clip-path: inset(50%);
+.skip {
+  position: fixed;
+  z-index: 5;
+  top: 12px;
+  left: 12px;
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--mint);
+  border-radius: 6px;
+  transform: translateY(-160%);
+}
+.skip:focus {
+  transform: none;
 }
 :focus-visible {
   outline: 3px solid var(--ink);

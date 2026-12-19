@@ -42,6 +42,8 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const [trail, setTrail] = useState<Detail[]>([]);
   const [hidden, hide] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
+  const previousPage = useRef(page);
   const { editor, notice, batch } = useLinkEditor(refresh, hidden, trail.at(-1));
 
   useEffect(() => {
@@ -79,11 +81,19 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   }, []);
 
   useEffect(() => {
-    stage.current?.scrollTo(0, 0);
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    focusContent();
   }, [page]);
+
+  function focusContent() {
+    stage.current?.scrollTo(0, 0);
+    content.current?.focus({ preventScroll: true });
+  }
 
   function go(tab: Page, next: Filters = {}) {
     if (page !== tab) history.pushState(null, '', '#' + tab.toLowerCase());
+    else focusContent();
     setPage(tab);
     setTrail([]);
     setFilters(next);
@@ -118,10 +128,24 @@ export default function Dashboard({ sync }: { sync: boolean }) {
       )}
     </>
   );
+  const skip = (
+    <a
+      className="skip"
+      href="#main-content"
+      onClick={(event) => {
+        event.preventDefault();
+        focusContent();
+      }}
+    >
+      Saltar al contenido
+    </a>
+  );
   if (!report)
     return (
       <div className="pulso">
-        <div className="welcome">
+        {skip}
+        <main className="welcome" id="main-content" ref={content} tabIndex={-1}>
+          <h1 className="sr-only">Finanzas personales</h1>
           {brand}
           {status}
           {!failed && (
@@ -133,7 +157,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
           )}
           {report === null && <StatementImport onImport={refresh} />}
           {settings}
-        </div>
+        </main>
       </div>
     );
 
@@ -163,6 +187,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   }
   return (
     <div className={'pulso' + (hidden ? ' hide' : '')}>
+      {skip}
       <div className="stage" ref={stage}>
         <div className="wrap">
           <header>
@@ -224,10 +249,16 @@ export default function Dashboard({ sync }: { sync: boolean }) {
               {settings}
             </div>
           </header>
-          <section className="workspace">
+          <main
+            className="workspace"
+            id="main-content"
+            ref={content}
+            tabIndex={-1}
+            aria-labelledby="page-title"
+          >
             {status}
             <div className={'between' + (page === 'Resumen' ? '' : ' view-head')}>
-              <h1>{page}</h1>
+              <h1 id="page-title">{page}</h1>
               <div className="month">
                 <button
                   className="icon"
@@ -237,7 +268,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 >
                   {icon('prev', 16)}
                 </button>
-                <span>{label}</span>
+                <span aria-live="polite">{label}</span>
                 <button
                   className="icon"
                   disabled={index === 0}
@@ -278,7 +309,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             ) : (
               bizum(v, filters.query, (query) => setFilters({ query }))
             )}
-          </section>
+          </main>
         </div>
       </div>
       {panel && active && (

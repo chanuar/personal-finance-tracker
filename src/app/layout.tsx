@@ -10,14 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es">
-      <body>
-        <a className="skip" href="#main-content">
-          Saltar al contenido
-        </a>
-        <main id="main-content" tabIndex={-1}>
-          {children}
-        </main>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
