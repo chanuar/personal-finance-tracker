@@ -6,6 +6,7 @@ import { balances, banks, connections, transactions, transactionSources } from '
 import { importStatement } from '../statements/import';
 import { setClassification } from '../classification';
 import { monthlyEntries } from '../monthly-summary';
+import { dashboard, editBizum } from '../dashboard';
 import { active, begin, complete, digest, latest, origin, type Database } from './consent';
 import { sync } from './sync';
 
@@ -69,6 +70,59 @@ test('bounds the first imagin request to 90 days and overlaps subsequent downloa
     date_to: latest(db, 'imagin')!.syncedAt!.toISOString().slice(0, 10),
   });
   expect(db.select().from(transactions).all()).toHaveLength(2);
+});
+
+test('uses payment metadata as evidence and keeps ambiguous credits out of Bizum until confirmed', async () => {
+  const credit = {
+    ...purchase,
+    credit_debit_indicator: 'CRDT',
+    debtor: { name: 'Example Sender' },
+  };
+  const code = { code: 'PMNT', sub_code: 'TEST' };
+  const rows = [
+    { ...credit, entry_reference: 'a', remittance_information: ['Bizum'] },
+    { ...credit, entry_reference: 'b', remittance_information: ['Test payment'] },
+    { ...credit, entry_reference: 'c', bank_transaction_code: { ...code, sub_code: 'OTHER' } },
+    { ...credit, entry_reference: 'd', bank_transaction_code: { description: 'Bizum credit' } },
+  ];
+  client.history.mockResolvedValue(rows);
+  await sync(db, client, bank);
+  const report = () => dashboard(db)!;
+  expect(report().rows[2]).toMatchObject({ bizum: false, possibleBizum: false, person: null });
+  const enriched = rows.map((r) => ({ bank_transaction_code: code, ...r }));
+  client.history.mockResolvedValue(enriched);
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank);
+  const { bankCode } = db.select().from(transactionSources).orderBy(transactionSources.id).get()!;
+  expect(bankCode).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(report())).not.toContain(bankCode);
+  expect(report().rows).toMatchObject([
+    { bizum: true, bizumConfirmed: false },
+    { bizum: false, possibleBizum: false, person: null },
+    { bizum: false, possibleBizum: true, person: 'Example Sender' },
+    { bizum: true },
+  ]);
+  const edit = {
+    action: 'bizum' as const,
+    entry: report().rows[2]!.ref,
+    month: '2026-03',
+    confirmed: true,
+  };
+  expect(editBizum(db, edit)).toBe(true);
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank);
+  expect(report().rows[2]).toMatchObject({
+    bizum: true,
+    possibleBizum: false,
+    bizumConfirmed: true,
+    category: 'Bizum',
+  });
+  expect(report().totals).toMatchObject({
+    incomeMinor: 1200,
+    cashFlowMinor: 1200,
+    bizumInMinor: 900,
+  });
+  expect(db.select().from(transactionSources).all()).toHaveLength(4);
 });
 
 test('keeps duplicate card purchases distinct across tabs, statements and repeated downloads', async () => {

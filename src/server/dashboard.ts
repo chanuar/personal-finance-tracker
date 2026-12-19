@@ -56,6 +56,7 @@ const labels = {
 function title(entry: Entry) {
   if (entry.kind === 'transfer') return labels.transfer;
   if (entry.bizum) return entry.amountMinor > 0 ? 'Bizum recibido' : 'Bizum enviado';
+  if (entry.possibleBizum) return 'Posible Bizum';
   const merchant = entry.merchant
     .replace(/\b[A-Z]{2}\s*\d{2}(?:\s*[A-Z0-9]){11,30}\b/g, '')
     .replace(/(?:\d\s*){4,}/g, '')
@@ -149,6 +150,8 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
         date,
         kind,
         bizum,
+        bizumConfirmed: entry.bizumConfirmed,
+        possibleBizum: entry.possibleBizum && !suggestions.has(entry.id),
         allocated,
         flow,
         income,
@@ -166,7 +169,9 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
             ? 'Reembolso'
             : kind === 'expense' || entry.categoryOrigin === 'manual'
               ? 'Sin categoría'
-              : labels[kind]),
+              : bizum && kind === 'income'
+                ? 'Bizum'
+                : labels[kind]),
         links: links
           .filter((l) => l.source === entry.id)
           .map(({ target, bank, date, amount, ref, note }) => ({
@@ -186,6 +191,33 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
 }
 
 export type Report = NonNullable<ReturnType<typeof dashboard>>;
+
+export type BizumEdit = {
+  action: 'bizum';
+  month: string;
+  entry: string;
+  confirmed: boolean;
+};
+
+export function editBizum(db: Database, edit: BizumEdit) {
+  return db.transaction((tx) => {
+    const row = monthlyEntries(tx, edit.month).find((e) => reference(e) === edit.entry);
+    if (
+      !row ||
+      row.kind !== 'income' ||
+      row.income <= 0 ||
+      row.allocated ||
+      row.bizum !== row.bizumConfirmed ||
+      row.bizumConfirmed === edit.confirmed
+    )
+      return false;
+    tx.update(transactions)
+      .set({ bizumConfirmed: edit.confirmed })
+      .where(eq(transactions.id, row.id))
+      .run();
+    return true;
+  });
+}
 
 export type CategoryEdit = {
   action: 'classify';

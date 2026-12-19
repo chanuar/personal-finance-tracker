@@ -1,5 +1,6 @@
 import {
   dashboard,
+  editBizum,
   editCategories,
   editLink,
   editDescriptions,
@@ -29,7 +30,10 @@ export async function PATCH(request: Request) {
   if (!isLocal(request)) return new Response(null, { status: 403 });
   const body = await request.json().catch(() => null);
   if (!body || !validMonth(body.month)) return new Response(null, { status: 400 });
-  if (body.action === 'classify') {
+  if (body.action === 'bizum') {
+    if (!validRef(body.entry) || typeof body.confirmed !== 'boolean')
+      return new Response(null, { status: 400 });
+  } else if (body.action === 'classify') {
     if (
       !Array.isArray(body.entries) ||
       !body.entries.length ||
@@ -78,11 +82,13 @@ export async function PATCH(request: Request) {
     const db = openDatabase(storagePaths().database);
     try {
       const saved =
-        body.action === 'classify'
-          ? editCategories(db, body)
-          : body.action === 'describe'
-            ? editDescriptions(db, body)
-            : editLink(db, body);
+        body.action === 'bizum'
+          ? editBizum(db, body)
+          : body.action === 'classify'
+            ? editCategories(db, body)
+            : body.action === 'describe'
+              ? editDescriptions(db, body)
+              : editLink(db, body);
       return new Response(null, { status: saved ? 204 : 409 });
     } finally {
       db.$client.close();

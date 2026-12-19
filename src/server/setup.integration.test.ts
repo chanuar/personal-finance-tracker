@@ -60,6 +60,54 @@ const patch = async (body: object, from = origin) =>
       }),
     )
   ).status;
+test('confirms only the selected incoming Bizum and protects active reimbursements', async () => {
+  vi.stubEnv('LOCAL_BANK_HTTPS', '1');
+  const db = openDatabase(storagePaths().database);
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts).values({ bankId: 1, name: 'Test', currency: 'EUR' }).run();
+    const row = {
+      accountId: 1,
+      currency: 'EUR',
+      status: 'booked',
+      bookingDate: '2025-03-01',
+      amountMinor: 400,
+      counterparty: 'Test Sender',
+      description: 'Test payment',
+    } as const;
+    db.insert(transactions)
+      .values([row, row, { ...row, amountMinor: -600 }, { ...row, description: 'Bizum' }])
+      .run();
+    const rows = () => dashboard(db)!.rows.reverse();
+    const edit = { action: 'bizum', month: '2025-03', entry: rows()[0]!.ref, confirmed: true };
+    expect(await patch(edit, 'https://outside.test')).toBe(403);
+    expect(await patch({ ...edit, confirmed: 1 })).toBe(400);
+    for (const r of rows().slice(2)) expect(await patch({ ...edit, entry: r.ref })).toBe(409);
+    expect(await patch(edit)).toBe(204);
+    expect(await patch(edit)).toBe(409);
+    expect(rows()[0]).toMatchObject({ bizum: true, person: 'Test Sender', income: 400 });
+    expect(rows()[1]).toMatchObject({ bizum: false, person: null });
+    const undo = () => patch({ ...edit, entry: rows()[0]!.ref, confirmed: false });
+    expect(await undo()).toBe(204);
+    expect(await patch(edit)).toBe(204);
+    expect(
+      await patch({
+        action: 'reimburse',
+        month: edit.month,
+        purchaseMonth: edit.month,
+        credit: rows()[0]!.ref,
+        debit: rows()[2]!.ref,
+        amount: 200,
+      }),
+    ).toBe(204);
+    expect(await undo()).toBe(409);
+    expect(rows()[0]?.income).toBe(200);
+  } finally {
+    db.$client.close();
+  }
+});
+
 test('applies a category to a current selection atomically and leaves totals intact', async () => {
   vi.stubEnv('LOCAL_BANK_HTTPS', '1');
   const db = openDatabase(storagePaths().database);
