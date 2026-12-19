@@ -8,6 +8,7 @@ import { afterEach, beforeEach, test, expect, vi } from 'vitest';
 import { origin } from '../../server/banking/consent';
 import { storagePaths } from '../../server/storage';
 import { openDatabase } from '../../server/database/client';
+import { banks, connections } from '../../server/database/schema';
 import { GET, POST } from './route';
 
 vi.mock('server-only', () => ({}));
@@ -54,6 +55,33 @@ test('rejects cross-origin writes, unexpected hosts and plain development mode b
   vi.stubEnv('LOCAL_BANK_HTTPS', '');
   expect((await post(form)).status).toBe(403);
   expect(send).not.toHaveBeenCalled();
+});
+
+test('reports partial sync results without exposing sessions or provider errors', async () => {
+  const db = openDatabase(storagePaths().database);
+  try {
+    for (const [index, name] of ['imagin', 'Revolut'].entries()) {
+      db.insert(banks).values({ country: 'ES', name }).run();
+      db.insert(connections)
+        .values({
+          bankId: index + 1,
+          validUntil: new Date(Date.now() + 3600000),
+          sessionId: randomUUID(),
+        })
+        .run();
+    }
+  } finally {
+    db.$client.close();
+  }
+  send
+    .mockRejectedValueOnce(new Error('private provider error'))
+    .mockResolvedValueOnce(Response.json({ status: 'CLOSED' }));
+  const result = await post({ action: 'sync' });
+  expect(result.status).toBe(502);
+  expect(result.headers.get('cache-control')).toBe('no-store');
+  expect(await result.json()).toEqual({ failed: ['imagin'], updated: ['Revolut'] });
+  expect((await post({ action: 'sync' })).status).toBe(204);
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 test.each(['mobile', 'desktop'])(

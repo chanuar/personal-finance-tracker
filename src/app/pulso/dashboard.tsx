@@ -102,7 +102,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   }
   const status = (
     <>
-      {sync && report !== undefined && <AutoSync onSync={refresh} />}
+      {report !== undefined && <AutoSync enabled={sync} onSync={refresh} />}
       {notice && (
         <p className="notice" role="status">
           {notice}

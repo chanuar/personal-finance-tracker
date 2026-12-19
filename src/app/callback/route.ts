@@ -42,15 +42,13 @@ async function handle(request: NextRequest) {
       const client = enableBanking();
       if (automatic) {
         const results = await Promise.allSettled(bankNames.map((bank) => sync(db, client, bank)));
-        const failed = results.some((result) => result.status === 'rejected');
-        return new Response(null, {
-          status: failed
-            ? 502
-            : results.some((result) => result.status === 'fulfilled' && result.value)
-              ? 200
-              : 204,
-          headers,
+        const failed = bankNames.filter((_, i) => results[i]?.status === 'rejected');
+        const updated = bankNames.filter((_, i) => {
+          const result = results[i];
+          return result?.status === 'fulfilled' && result.value;
         });
+        if (!failed.length && !updated.length) return new Response(null, { status: 204, headers });
+        return Response.json({ failed, updated }, { status: failed.length ? 502 : 200, headers });
       }
       if (!post || action === 'mobile') {
         const url = post
