@@ -15,7 +15,10 @@ function conflict(): never {
   );
 }
 
-export function importStatement(db: ReturnType<typeof openDatabase>, statement: Statement) {
+export function importStatement(
+  db: Pick<ReturnType<typeof openDatabase>, 'transaction'>,
+  statement: Statement,
+) {
   return db.transaction(
     (tx) => {
       const bank = { country: 'ES', name: 'Trade Republic' };
