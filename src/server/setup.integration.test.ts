@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Setup from '../app/setup';
-import { POST } from '../app/api/dashboard/route';
+import { PATCH, POST } from '../app/api/dashboard/route';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { accounts, banks, transactions } from './database/schema';
+import { dashboard } from './dashboard';
 import { openDatabase } from './database/client';
 import { getSetupStatus } from './setup';
 import { storagePaths } from './storage';
@@ -44,6 +47,91 @@ test('requires a local origin for dashboard reads and disables caching', async (
   const response = await read('localhost:3000', 'https://localhost:3000');
   expect(response.headers.get('Cache-Control')).toContain('no-store');
   expect(await response.json()).toBeNull();
+});
+
+test('links and removes a partial Bizum across months and rejects stale or incompatible edits', async () => {
+  vi.stubEnv('LOCAL_BANK_HTTPS', '1');
+  const origin = 'https://localhost:3000';
+  const patch = async (body: object, from = origin) =>
+    (
+      await PATCH(
+        new Request(origin + '/api/dashboard', {
+          method: 'PATCH',
+          headers: { host: 'localhost:3000', origin: from, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      )
+    ).status;
+  const db = openDatabase(storagePaths().database);
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts)
+      .values([
+        { bankId: 1, name: 'Card', currency: 'EUR' },
+        { bankId: 1, name: 'Travel', currency: 'USD' },
+      ])
+      .run();
+    const row = {
+      accountId: 1,
+      currency: 'EUR',
+      status: 'booked',
+      bookingDate: '2025-03-31',
+    } as const;
+    db.insert(transactions)
+      .values([
+        { ...row, amountMinor: -2400, description: 'Pizza' },
+        { ...row, amountMinor: -400 },
+        { ...row, amountMinor: -2400, kindOverride: 'investment' },
+        { ...row, amountMinor: -2400, accountId: 2, currency: 'USD' },
+        { ...row, amountMinor: 1500, bookingDate: '2025-04-01' },
+        { ...row, amountMinor: 1500, bookingDate: '2025-04-02', description: 'Bizum' },
+      ])
+      .run();
+    const march = () => dashboard(db, '2025-03', 'EUR')!;
+    const april = () => dashboard(db, '2025-04', 'EUR')!;
+    const body = {
+      action: 'reimburse',
+      month: '2025-04',
+      purchaseMonth: '2025-03',
+      credit: april().rows[0]!.ref,
+      debit: march().rows[2]!.ref,
+      amount: 1200,
+    };
+    expect(await patch(body, 'https://outside.test')).toBe(403);
+    for (const invalid of [
+      { amount: 1.2 },
+      { action: 'invalid' },
+      { credit: 'x' },
+      { month: '2025-13' },
+      { amount: -50 },
+    ]) {
+      expect(await patch({ ...body, ...invalid })).toBe(400);
+    }
+    for (const invalid of [
+      { amount: 1501 },
+      { credit: april().rows[1]!.ref },
+      { debit: march().rows[0]!.ref },
+      { debit: march().rows[1]!.ref },
+      { debit: dashboard(db, '2025-03', 'USD')!.rows[0]!.ref },
+    ]) {
+      expect(await patch({ ...body, ...invalid })).toBe(409);
+    }
+    expect(await patch(body)).toBe(204);
+    expect(await patch(body)).toBe(409);
+    expect(march().totals).toMatchObject({ expensesMinor: 1600, cashFlowMinor: -5200 });
+    expect(april().totals).toMatchObject({ incomeMinor: 1800, cashFlowMinor: 3000 });
+    const credit = april().rows[0]!;
+    const purchase = credit.links[0]!.purchase!;
+    expect(purchase.name).toBe('Pizza');
+    const undo = { ...body, action: 'unlink', credit: credit.ref, debit: purchase.ref };
+    expect(await patch({ ...undo, amount: 100 })).toBe(409);
+    expect(await patch(undo)).toBe(204);
+    expect(march().totals.expensesMinor).toBe(2800);
+    expect(april().totals.incomeMinor).toBe(3000);
+  } finally {
+    db.$client.close();
+  }
 });
 
 test('rejects relative storage and storage inside the project', () => {
