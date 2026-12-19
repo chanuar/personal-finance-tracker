@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, min, max, count } from 'drizzle-orm';
 import { bankNames } from '../server/banking/client';
-import { active, latest } from '../server/banking/consent';
+import { active, lastSync, latest } from '../server/banking/consent';
 import { hasFinancialSchema, openDatabase } from '../server/database/client';
 import { accounts, transactionSources } from '../server/database/schema';
 import { storagePaths } from '../server/storage';
@@ -14,7 +14,7 @@ export function readBanks() {
       const connection = latest(db, bank);
       const linked = active(connection);
       const valid = connection?.validUntil.toLocaleDateString('es-ES');
-      const last = connection?.syncedAt?.toLocaleString('es-ES');
+      const last = connection && lastSync(db, connection)?.toLocaleString('es-ES');
       const history =
         connection &&
         db
@@ -38,7 +38,16 @@ export function readBanks() {
             and(eq(accounts.bankId, connection.bankId), isNull(transactionSources.transactionId)),
           )
           .get()?.total;
-      return { bank, linked, last, valid, history, pending, revoked: !!connection?.revokedAt };
+      return {
+        bank,
+        linked,
+        last,
+        valid,
+        history,
+        pending,
+        revoked: !!connection?.revokedAt,
+        canExtend: bank === 'Trade Republic' && linked && !!connection?.syncedAt,
+      };
     });
   } finally {
     db.$client.close();
@@ -86,7 +95,7 @@ export default async function Banking({
       )}
       {banks.some((item) => item.linked) && <AutoSync />}
       <dl>
-        {banks.map(({ bank, linked, last, valid, history, pending, revoked }) => (
+        {banks.map(({ bank, linked, last, valid, history, pending, revoked, canExtend }) => (
           <div key={bank}>
             <dt>
               {bank}
@@ -115,7 +124,7 @@ export default async function Banking({
                 rel="noopener"
               >
                 <input type="hidden" name="bank" value={bank} />
-                {linked && last && bank === 'Trade Republic' && (
+                {canExtend && (
                   <button className="refresh" name="action" value="older">
                     Consultar 90 días anteriores
                   </button>

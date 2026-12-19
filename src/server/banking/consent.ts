@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lte, max, or } from 'drizzle-orm';
 import type { openDatabase } from '../database/client';
 import {
   accountConnections,
@@ -17,7 +17,7 @@ export const origin = 'https://localhost:3000';
 export const lifetime = 600;
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
-export function latest(db: Database, bank: string) {
+export function latest(db: Pick<Database, 'select'>, bank: string) {
   return db
     .select({ connection: connections })
     .from(connections)
@@ -26,6 +26,21 @@ export function latest(db: Database, bank: string) {
     .orderBy(desc(connections.id))
     .limit(1)
     .get()?.connection;
+}
+
+export function lastSync(
+  db: Pick<Database, 'select'>,
+  connection: NonNullable<ReturnType<typeof latest>>,
+) {
+  return (
+    connection.syncedAt ??
+    db
+      .select({ last: max(connections.syncedAt) })
+      .from(connections)
+      .where(eq(connections.bankId, connection.bankId))
+      .get()?.last ??
+    null
+  );
 }
 
 export function active(connection: ReturnType<typeof latest>) {
