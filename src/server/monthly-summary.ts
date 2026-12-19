@@ -20,6 +20,7 @@ type Entry = Pick<
   | 'amountMinor'
   | 'description'
   | 'counterparty'
+  | 'note'
   | 'kindOverride'
   | 'categoryOrigin'
 > & {
@@ -41,7 +42,7 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
       .all();
     const preferences = new Map(saved.map((r) => [r.merchant, r.name]));
     const rows = tx.all<Entry>(sql`
-      select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty,
+      select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty, t.note,
         t.details as description, t.booking_date as date, b.name as bank,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
         exists (select 1 from ${transactionLinks} where kind = 'transfer'
@@ -70,6 +71,11 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
         amountMinor,
         allocated,
         bizum,
+        person:
+          bizum && row.counterparty && !/[\d@\p{Cc}]/u.test(row.counterparty)
+            ? row.counterparty.trim() || null
+            : null,
+        note: row.note,
         kind,
         bank: row.bank,
         date: row.date,

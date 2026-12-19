@@ -73,7 +73,14 @@ test('applies several repayments to the original meal and counts only the unallo
     .values([
       { ...entry, id: 1, amountMinor: -6000 },
       { ...entry, id: 2, accountId: 2, amountMinor: 2000, description: 'Bizum' },
-      { ...entry, id: 3, amountMinor: 2500, description: 'Bizum', bookingDate: '2027-01-01' },
+      {
+        ...entry,
+        id: 3,
+        amountMinor: 2500,
+        description: 'Bizum',
+        counterparty: 'Example Person',
+        bookingDate: '2027-01-01',
+      },
       { ...entry, id: 4, amountMinor: -1200, description: 'Bizum', bookingDate: '2027-01-01' },
     ])
     .run();
@@ -91,12 +98,15 @@ test('applies several repayments to the original meal and counts only the unallo
   });
   const meal = december.rows.find((r) => r.spend);
   expect(meal).toMatchObject({ spend: 2000, flow: -6000, allocated: 4000 });
-  expect(meal?.links).toContainEqual({
-    index: null,
-    bank: 'Test',
-    date: '2027-01-01',
-    amount: 2000,
-  });
+  expect(meal?.links).toContainEqual(
+    expect.objectContaining({
+      index: null,
+      bank: 'Test',
+      person: 'Example Person',
+      date: '2027-01-01',
+      amount: 2000,
+    }),
+  );
   expect(dashboard(db)?.rows.find((r) => r.amount > 0)).toMatchObject({ income: 500, flow: 2500 });
   expect(monthlySummary(db, '2026-12')).toMatchObject([
     {
@@ -160,6 +170,17 @@ test('limits the dashboard to booked rows in one currency and strips private ref
   ]);
   expect(JSON.stringify(report)).not.toMatch(/12345678|private memo|Checking|accountId|"id"/i);
   expect(dashboard(db, undefined, 'USD')?.totals.cashFlowMinor).toBe(400);
+});
+
+test('only shows Bizum contacts with a safe name, including outgoing recipients', () => {
+  db.insert(transactions)
+    .values([
+      { ...entry, amountMinor: -350, description: 'Bizum', counterparty: '  Test Recipient ' },
+      { ...entry, amountMinor: 350, description: 'Bizum', counterparty: 'Alias 12345678' },
+      { ...entry, amountMinor: 350, description: 'Transferencia', counterparty: 'Test Sender' },
+    ])
+    .run();
+  expect(dashboard(db)!.rows.map((r) => r.person)).toEqual([null, null, 'Test Recipient']);
 });
 
 test('rejects invalid months and totals that lose precision', () => {

@@ -1,9 +1,15 @@
 import 'server-only';
 
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { digest } from './banking/consent';
 import type { openDatabase } from './database/client';
-import { accounts, banks, transactions, transactionLinks } from './database/schema';
+import {
+  accounts,
+  banks,
+  transactions,
+  transactionLinks,
+  transactionLinkNotes,
+} from './database/schema';
 import { monthlyEntries, summarize } from './monthly-summary';
 import { linkTransactions, transferSuggestions, unlinkTransactions } from './transaction-links';
 
@@ -39,6 +45,29 @@ function title(entry: Entry) {
   return entry.category || labels[entry.kind];
 }
 
+function monthLinks(tx: Pick<Database, 'all'>, month: string, currency: string) {
+  return tx
+    .all<{
+      source: number;
+      target: number;
+      bank: string;
+      date: string;
+      amount: number;
+      note: string | null;
+    }>(
+      sql`
+      select t.id as source, other.id as target, b.name as bank, other.booking_date as date,
+        case when t.id=l.debit_id then l.amount_minor else -l.amount_minor end as amount,n.note
+      from ${transactions} t join ${transactionLinks} l on t.id in (l.debit_id,l.credit_id)
+      join ${transactions} other on other.id=case when t.id=l.debit_id then l.credit_id else l.debit_id end
+      join ${accounts} a on a.id=other.account_id join ${banks} b on b.id=a.bank_id
+      left join ${transactionLinkNotes} n on n.debit_id=l.debit_id and n.credit_id=l.credit_id
+      where substr(t.booking_date,1,7)=${month} and t.currency=${currency}
+    `,
+    )
+    .map((link) => ({ ...link, ref: digest(JSON.stringify(link)) }));
+}
+
 export function dashboard(db: Database, requestedMonth?: string, requestedCurrency?: string) {
   return db.transaction((tx) => {
     const periods = tx.all<{ month: string; currency: string }>(sql`
@@ -55,26 +84,16 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
       .reverse();
     const [totals] = summarize(entries);
     if (!totals) return null;
-    const links = tx.all<{
-      source: number;
-      target: number;
-      bank: string;
-      date: string;
-      amount: number;
-    }>(sql`
-      select t.id as source, other.id as target, b.name as bank, other.booking_date as date,
-        case when t.id=l.debit_id then l.amount_minor else -l.amount_minor end as amount
-      from ${transactions} t join ${transactionLinks} l on t.id in (l.debit_id,l.credit_id)
-      join ${transactions} other on other.id=case when t.id=l.debit_id then l.credit_id else l.debit_id end
-      join ${accounts} a on a.id=other.account_id join ${banks} b on b.id=a.bank_id
-      where substr(t.booking_date,1,7)=${month} and t.currency=${currency}
-    `);
+    const links = monthLinks(tx, month, currency);
     const positions = new Map(entries.map((e, i) => [e.id, i]));
     const history = new Map([[month, entries]]);
-    function purchase(target: number, date: string) {
+    function related(target: number, date: string) {
       const period = date.slice(0, 7);
       if (!history.has(period)) history.set(period, monthlyEntries(tx, period));
-      const other = history.get(period)!.find((e) => e.id === target)!;
+      return history.get(period)!.find((e) => e.id === target)!;
+    }
+    function purchase(target: number, date: string) {
+      const other = related(target, date);
       return { ref: reference(other), name: title(other), bank: other.bank, date: other.date };
     }
     const suggestions = new Map<number, ReturnType<typeof purchase>>();
@@ -93,6 +112,8 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
       return {
         index,
         ref: reference(entry),
+        person: entry.person,
+        note: entry.note,
         topUp: suggestions.get(entry.id),
         name: suggestions.has(entry.id)
           ? 'Recarga de Revolut'
@@ -118,7 +139,10 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
               : labels[kind]),
         links: links
           .filter((l) => l.source === entry.id)
-          .map(({ target, bank, date, amount }) => ({
+          .map(({ target, bank, date, amount, ref, note }) => ({
+            ref,
+            note,
+            person: amount > 0 && kind !== 'transfer' ? related(target, date).person : null,
             purchase: entry.bizum && amount < 0 ? purchase(target, date) : undefined,
             index: positions.get(target) ?? null,
             bank,
@@ -133,7 +157,48 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
 
 export type Report = NonNullable<ReturnType<typeof dashboard>>;
 
+export type DescriptionEdit = {
+  action: 'describe';
+  month: string;
+  entry: string;
+  note: string;
+  links: { ref: string; note: string }[];
+};
+
+function saveLinkNote(tx: Pick<Database, 'run'>, debitId: number, creditId: number, note: string) {
+  if (note)
+    tx.run(sql`insert into ${transactionLinkNotes} (debit_id,credit_id,note)
+    values (${debitId},${creditId},${note}) on conflict(debit_id,credit_id) do update set note=excluded.note`);
+  else
+    tx.run(
+      sql`delete from ${transactionLinkNotes} where debit_id=${debitId} and credit_id=${creditId}`,
+    );
+}
+
+export function editDescriptions(db: Database, edit: DescriptionEdit) {
+  return db.transaction((tx) => {
+    const entry = monthlyEntries(tx, edit.month).find((row) => reference(row) === edit.entry);
+    if (!entry) return false;
+    const links = monthLinks(tx, edit.month, entry.currency).filter((l) => l.source === entry.id);
+    const notes = new Map(edit.links.map((l) => [l.ref, l.note.trim()]));
+    if (links.length !== edit.links.length || links.some((l) => !notes.has(l.ref))) return false;
+    tx.update(transactions)
+      .set({ note: edit.note.trim() || null })
+      .where(eq(transactions.id, entry.id))
+      .run();
+    for (const link of links) {
+      const note = notes.get(link.ref)!;
+      if (note === (link.note ?? '')) continue;
+      const [debit, credit] =
+        entry.amountMinor < 0 ? [entry.id, link.target] : [link.target, entry.id];
+      saveLinkNote(tx, debit, credit, note);
+    }
+    return true;
+  });
+}
+
 export type LinkEdit = {
+  note?: string;
   action: 'reimburse' | 'unlink' | 'top-up';
   month: string;
   credit: string;
@@ -170,15 +235,22 @@ export function editLink(db: Database, edit: LinkEdit) {
       )
         return false;
       linkTransactions(tx, [{ debitId, creditId, amountMinor, kind: 'transfer' }]);
+      if (edit.note?.trim()) saveLinkNote(tx, debitId, creditId, edit.note.trim());
       return true;
     }
     if (!credit.bizum) return false;
     const existing = tx.get<{
       amount: number;
-    }>(sql`select amount_minor as amount from ${transactionLinks}
+      note: string | null;
+    }>(sql`select amount_minor as amount,n.note from ${transactionLinks}
+      left join ${transactionLinkNotes} n using(debit_id,credit_id)
       where debit_id=${debitId} and credit_id=${creditId} and kind='reimbursement'`);
     if (edit.action === 'unlink')
-      return existing?.amount === amountMinor && unlinkTransactions(tx, debitId, creditId) === 1;
+      return (
+        existing?.amount === amountMinor &&
+        (existing.note ?? '') === (edit.note ?? '') &&
+        unlinkTransactions(tx, debitId, creditId) === 1
+      );
     if (
       edit.action !== 'reimburse' ||
       existing ||
@@ -188,6 +260,7 @@ export function editLink(db: Database, edit: LinkEdit) {
     )
       return false;
     linkTransactions(tx, [{ debitId, creditId, amountMinor, kind: 'reimbursement' }]);
+    if (edit.note?.trim()) saveLinkNote(tx, debitId, creditId, edit.note.trim());
     return true;
   });
 }
