@@ -1,8 +1,10 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { digest } from './banking/consent';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlySummary } from './monthly-summary';
+import { linkTransactions, transferSuggestions, unlinkTransactions } from './transaction-links';
 
 vi.mock('server-only', () => ({}));
 
@@ -99,4 +101,94 @@ test('rejects invalid months and totals that lose precision', () => {
     ])
     .run();
   expect(() => monthlySummary(db, '2026-12')).toThrow(RangeError);
+});
+
+test('suggests cross-month top-ups, flags repeated amounts and excludes only confirmed pairs', () => {
+  db.insert(banks).values({ id: 2, country: 'ES', name: 'Revolut' }).run();
+  db.insert(accounts).values({ id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' }).run();
+  const debit = { ...entry, amountMinor: -2500, description: 'Tarjeta · Revolut' };
+  const credit = {
+    ...entry,
+    amountMinor: 2500,
+    accountId: 4,
+    bookingDate: '2027-01-02',
+    description: 'Top-up',
+  };
+  db.insert(transactions)
+    .values([
+      debit,
+      credit,
+      { ...debit, description: null },
+      debit,
+      { ...credit, bookingDate: '2027-01-06' },
+      { ...credit, description: 'Bizum recarga' },
+      { ...credit, status: 'pending' },
+    ])
+    .run();
+  expect(transferSuggestions(db)).toEqual([
+    { debitId: 1, creditId: 2, reason: 'top-up', ambiguous: true },
+    { debitId: 4, creditId: 2, reason: 'top-up', ambiguous: true },
+  ]);
+  expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
+  linkTransactions(db, [{ debitId: 1, creditId: 2, amountMinor: 2500, kind: 'transfer' }]);
+  expect(transferSuggestions(db)).toEqual([]);
+  expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5000);
+  expect(monthlySummary(db, '2027-01')[0]?.incomeMinor).toBe(5000);
+  expect(unlinkTransactions(db, 1, 2)).toBe(1);
+  expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
+});
+
+test('requires further evidence than amounts and returns no account details', () => {
+  const iban = 'ES' + '0'.repeat(22);
+  db.insert(accounts)
+    .values({ id: 4, bankId: 1, currency: 'EUR', name: 'Other', ibanHash: digest(iban) })
+    .run();
+  db.insert(transactions)
+    .values([
+      { ...entry, amountMinor: -100, accountId: 4 },
+      { ...entry, amountMinor: 100, description: 'Transferencia · ' + iban },
+      { ...entry, amountMinor: 100, description: 'Transferencia' },
+      { ...entry, amountMinor: 100, description: 'Transferencia · ' + iban, accountId: 4 },
+      {
+        ...entry,
+        amountMinor: 100,
+        description: 'Transferencia · ' + iban,
+        accountId: 3,
+        currency: 'USD',
+      },
+    ])
+    .run();
+  expect(transferSuggestions(db)).toEqual([
+    { debitId: 1, creditId: 2, reason: 'iban', ambiguous: false },
+  ]);
+});
+
+test('requires a common source bank and date before suggesting partial name matches', () => {
+  db.insert(banks).values({ id: 2, country: 'ES', name: 'Other' }).run();
+  db.insert(accounts).values({ id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' }).run();
+  const credit = {
+    ...entry,
+    accountId: 4,
+    amountMinor: 700,
+    description: 'From Test',
+    counterparty: 'Prueba Única Titular',
+  };
+  db.insert(transactions)
+    .values([
+      {
+        ...entry,
+        amountMinor: -700,
+        description: 'Test payment',
+        counterparty: 'Titular Ejemplo Prueba Unica',
+      },
+      credit,
+      { ...credit, description: 'From another bank' },
+      { ...credit, counterparty: 'Prueba Única Otro' },
+      { ...credit, bookingDate: '2027-01-01' },
+      { ...credit, description: 'Bizum Test' },
+    ])
+    .run();
+  expect(transferSuggestions(db)).toEqual([
+    { debitId: 1, creditId: 2, reason: 'counterparty', ambiguous: false },
+  ]);
 });
