@@ -1,0 +1,278 @@
+'use client';
+
+import { useEffect, useReducer, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { Report } from '../../server/dashboard';
+import AutoSync from '../auto-sync';
+import Chart from './chart';
+import { detail, Sheet, type Detail } from './detail';
+import { brand, icon } from './icons';
+import { bankColor, view } from './report';
+import { accounts, bizum, breakdown, movements, type Filters } from './views';
+import './pulso.css';
+
+const tabs = [
+  ['Resumen', 'home'],
+  ['Movimientos', 'list'],
+  ['Cuentas', 'bank'],
+  ['Bizum', 'swap'],
+] as const;
+type Page = (typeof tabs)[number][0];
+const settings = (
+  <Link
+    href="/?settings=1"
+    prefetch={false}
+    className="settings"
+    aria-label="Configuración y conexiones"
+  >
+    {icon('bank')}
+    <span>Configuración</span>
+  </Link>
+);
+
+export default function Dashboard({ sync }: { sync: boolean }) {
+  const [report, setReport] = useState<Report | null>();
+  const [failed, setFailed] = useState(false);
+  const [period, select] = useState<{ month?: string; currency?: string }>({});
+  const [version, refresh] = useReducer((n: number) => n + 1, 0);
+  const [page, setPage] = useState<Page>('Resumen');
+  const [filters, setFilters] = useState<Filters>({});
+  const [trail, setTrail] = useState<Detail[]>([]);
+  const [hidden, hide] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch('/api/dashboard', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(period),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setReport(data);
+          setTrail([]);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [period, version]);
+
+  useEffect(() => {
+    function restore() {
+      const tab =
+        tabs.find(([name]) => name.toLowerCase() === location.hash.slice(1))?.[0] ?? 'Resumen';
+      setPage(tab);
+      setTrail([]);
+      setFilters({});
+    }
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+
+  useEffect(() => {
+    stage.current?.scrollTo(0, 0);
+  }, [page]);
+
+  function go(tab: Page, next: Filters = {}) {
+    if (page !== tab) history.pushState(null, '', '#' + tab.toLowerCase());
+    setPage(tab);
+    setTrail([]);
+    setFilters(next);
+  }
+  const browse = (next?: Filters) => go('Movimientos', next);
+  function show(next: Detail) {
+    const previous = trail.findIndex(
+      (p) =>
+        typeof p === 'object' &&
+        'entry' in p &&
+        typeof next === 'object' &&
+        'entry' in next &&
+        p.entry === next.entry,
+    );
+    setTrail(previous < 0 ? [...trail, next] : trail.slice(0, previous + 1));
+  }
+  const status = (
+    <>
+      {sync && report !== undefined && <AutoSync onSync={refresh} />}
+      {failed && (
+        <p role="alert">
+          No se ha podido actualizar el panel.{' '}
+          <button className="textlink" onClick={refresh}>
+            Reintentar
+          </button>
+        </p>
+      )}
+    </>
+  );
+  if (!report)
+    return (
+      <div className="pulso">
+        <div className="welcome">
+          {brand}
+          {status}
+          {!failed && (
+            <p role="status">
+              {report === null
+                ? 'Aún no hay movimientos contabilizados. Conecta un banco para empezar.'
+                : 'Cargando movimientos…'}
+            </p>
+          )}
+          {settings}
+        </div>
+      </div>
+    );
+
+  const v = view(report, hidden, (index) => show({ entry: index }));
+  const { months, month, period: label, currencies, currency, totals: t, format } = v;
+  const index = months.indexOf(month);
+  const active = trail.at(-1);
+  const panel =
+    active &&
+    detail(
+      v,
+      active,
+      (day, metric) => setTrail([{ day, metric }]),
+      () => (active === 'flow' ? go('Cuentas') : browse({ kind: 'spend' })),
+    );
+  const privacy = hidden ? 'Mostrar importes' : 'Ocultar importes';
+  const metrics = [
+    ['Gastos', t.expensesMinor, 'up', () => browse({ kind: 'spend' })],
+    ['Ingresos', t.incomeMinor, 'in', () => browse({ kind: 'income' })],
+    ['Ahorro', t.savingsMinor, 'line', () => show('savings')],
+    ['Flujo neto', t.cashFlowMinor, 'swap', () => show('flow')],
+  ] as const;
+  function change(next: { month?: string; currency: string }) {
+    setFilters({});
+    select(next);
+  }
+  return (
+    <div className={'pulso' + (hidden ? ' hide' : '')}>
+      <div className="stage" ref={stage}>
+        <div className="wrap">
+          <header>
+            {brand}
+            <nav>
+              {tabs.map(([name, symbol]) => (
+                <button
+                  key={name}
+                  onClick={() => go(name)}
+                  className={page === name ? 'current' : ''}
+                  aria-current={page === name ? 'page' : undefined}
+                >
+                  {icon(symbol)}
+                  {name}
+                </button>
+              ))}
+            </nav>
+            <div className="banklist">
+              <span className="tag">Por banco</span>
+              {v.banks.map((bank, i) => (
+                <button
+                  key={bank}
+                  className={page === 'Movimientos' && filters.bank === bank ? 'current' : ''}
+                  onClick={() => browse({ bank })}
+                >
+                  <i style={bankColor(i)} />
+                  {bank}
+                </button>
+              ))}
+            </div>
+            <div className="tools">
+              {currencies.length > 1 && (
+                <select
+                  value={currency}
+                  aria-label="Divisa"
+                  onChange={(e) => change({ currency: e.target.value })}
+                >
+                  {currencies.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              )}
+              <button className="icon" aria-label={privacy} onClick={() => hide(!hidden)}>
+                {icon(hidden ? 'off' : 'eye', 19)}
+                <span>{privacy}</span>
+              </button>
+              {settings}
+            </div>
+          </header>
+          <section className="workspace">
+            {status}
+            <div className={'between' + (page === 'Resumen' ? '' : ' view-head')}>
+              <h1>{page}</h1>
+              <div className="month">
+                <button
+                  className="icon"
+                  disabled={index >= months.length - 1}
+                  aria-label="Mes anterior"
+                  onClick={() => change({ currency, month: months[index + 1] })}
+                >
+                  {icon('prev', 16)}
+                </button>
+                <span>{label}</span>
+                <button
+                  className="icon"
+                  disabled={index === 0}
+                  aria-label="Mes siguiente"
+                  onClick={() => change({ currency, month: months[index - 1] })}
+                >
+                  {icon('next', 16)}
+                </button>
+              </div>
+            </div>
+            {page === 'Resumen' ? (
+              <>
+                <div className="overview">
+                  {metrics.map(([name, value, symbol, action]) => (
+                    <button key={name} onClick={action}>
+                      <span>
+                        {icon(symbol)}
+                        {name}
+                      </span>
+                      <b className="money">{format(value)}</b>
+                    </button>
+                  ))}
+                </div>
+                <Chart
+                  key={month + currency}
+                  days={v.days}
+                  month={v.monthName}
+                  format={format}
+                  unit={v.unit}
+                  open={(day, metric) => show({ day, metric })}
+                />
+                {breakdown(v, browse)}
+              </>
+            ) : page === 'Movimientos' ? (
+              movements(v, filters, setFilters)
+            ) : page === 'Cuentas' ? (
+              accounts(v, browse)
+            ) : (
+              bizum(v)
+            )}
+          </section>
+        </div>
+      </div>
+      {panel && (
+        <Sheet
+          tag={panel.tag}
+          arrows={panel.arrows}
+          close={() => setTrail([])}
+          back={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : undefined}
+        >
+          {panel.body}
+        </Sheet>
+      )}
+    </div>
+  );
+}

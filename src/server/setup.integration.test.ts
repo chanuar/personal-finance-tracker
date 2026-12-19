@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import Home from '../app/page';
+import Setup from '../app/setup';
 import { POST } from '../app/api/dashboard/route';
 import { openDatabase } from './database/client';
 import { getSetupStatus } from './setup';
@@ -86,25 +86,25 @@ test('preserves existing rows across setup checks and enforces foreign keys on r
 
 test('counts only regular PEM files and renders status without private data', () => {
   const { keys } = storagePaths();
-  expect(renderToStaticMarkup(Home())).toContain('Falta el PEM');
+  expect(renderToStaticMarkup(Setup())).toContain('Falta el PEM');
   mkdirSync(join(keys, 'directory.pem'));
   writeFileSync(join(keys, 'another.pem.bak'), '');
   writeFileSync(join(keys, 'synthetic.PEM'), 'synthetic-key-content');
-  const html = renderToStaticMarkup(Home());
+  const html = renderToStaticMarkup(Setup());
   expect(html).toContain('Detectado');
   expect(html).toContain('Detectada');
   for (const value of [id, root, 'synthetic.PEM', 'synthetic-key-content']) {
     expect(html).not.toContain(value);
   }
   writeFileSync(join(keys, 'second.pem'), '');
-  expect(renderToStaticMarkup(Home())).toContain('Hay varios PEM');
+  expect(renderToStaticMarkup(Setup())).toContain('Hay varios PEM');
 });
 
 test('reports unreadable SQLite data without overwriting it or exposing the path', () => {
   const { database } = storagePaths();
   const original = 'invalid database'.repeat(100);
   writeFileSync(database, original);
-  const html = renderToStaticMarkup(Home());
+  const html = renderToStaticMarkup(Setup());
   expect(html).toContain('role="alert"');
   expect(html).not.toContain('Disponible');
   expect(html).not.toContain(root);

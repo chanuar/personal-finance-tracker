@@ -1,39 +1,42 @@
 :root {
-  --ink: #143937;
-  --mint: #a7f2d5;
-  color: var(--ink);
-  background: #f5f8f6;
+  --ink: #d3fb76;
+  --mint: #111214;
+  color-scheme: dark;
+  color: #f4f4f1;
+  background: #111214;
   font:
-    1rem/1.5 'Segoe UI',
+    1rem/1.5 'Segoe UI Variable Text',
+    'Segoe UI',
     sans-serif;
 }
 
 body {
   margin: 0;
 }
-main {
+.setup {
   width: min(39rem, 88%);
   margin: clamp(2rem, 10vh, 7rem) auto;
 }
-header {
+.setup header {
+  margin-top: 2rem;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   font-weight: 650;
 }
-h1 {
+.setup h1 {
   margin: 3rem 0 0.75rem;
   font-size: clamp(2rem, 6vw, 3.25rem);
   letter-spacing: -0.05em;
   line-height: 1.1;
 }
-p {
-  color: #476460;
+.setup p {
+  color: #a4a6ad;
   margin: 0;
 }
 dl {
   margin: 2rem 0;
-  border-top: 1px solid #c9d9d4;
+  border-top: 1px solid #2c2e31;
 }
 dl div {
   display: flex;
@@ -42,16 +45,16 @@ dl div {
   gap: 0.5rem 1rem;
   flex-wrap: wrap;
   padding: 1rem 0;
-  border-bottom: 1px solid #c9d9d4;
+  border-bottom: 1px solid #2c2e31;
 }
 dd {
   margin: 0;
-  color: #086344;
+  color: var(--ink);
   font-weight: 600;
 }
 dd[data-ready='false'],
 [role='alert'] {
-  color: #914011;
+  color: #ffac85;
 }
 [role='alert'] {
   margin: 2rem 0;
@@ -64,7 +67,7 @@ a {
   clip-path: inset(50%);
 }
 :focus-visible {
-  outline: 3px solid #14745e;
+  outline: 3px solid var(--ink);
   outline-offset: 4px;
 }
 .refresh {
@@ -79,7 +82,7 @@ a {
   border-radius: 0.65rem;
 }
 .refresh:hover {
-  background: #20534d;
+  background: #e2ffa6;
 }
 .banking {
   margin-top: 2rem;
@@ -124,5 +127,5 @@ a {
 }
 .banking [role='status'] {
   margin-top: 1rem;
-  color: #086344;
+  color: var(--ink);
 }

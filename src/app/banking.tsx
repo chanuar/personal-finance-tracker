@@ -6,7 +6,7 @@ import { accounts, transactionSources } from '../server/database/schema';
 import { storagePaths } from '../server/storage';
 import AutoSync from './auto-sync';
 
-function readBanks() {
+export function readBanks() {
   const db = openDatabase(storagePaths().database);
   try {
     if (!hasFinancialSchema(db)) throw new Error('Pending migration');

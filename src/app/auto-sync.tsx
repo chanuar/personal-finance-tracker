@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function AutoSync() {
+export default function AutoSync({ onSync }: { onSync?: () => void }) {
   const router = useRouter();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -15,7 +15,10 @@ export default function AutoSync() {
           body: new URLSearchParams({ action: 'sync' }),
         });
         if (stopped) return;
-        if (response.status === 200) router.refresh();
+        if (response.status === 200) {
+          if (onSync) onSync();
+          else router.refresh();
+        }
         if (!response.ok) setFailed(true);
         else if (response.status === 200) setFailed(false);
       } catch {
@@ -28,7 +31,7 @@ export default function AutoSync() {
       stopped = true;
       clearInterval(interval);
     };
-  }, [router]);
+  }, [router, onSync]);
   return failed ? (
     <p role="alert">No se pudo completar la sincronización. Se reintentará automáticamente.</p>
   ) : null;

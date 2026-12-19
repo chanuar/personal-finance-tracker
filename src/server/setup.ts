@@ -2,7 +2,7 @@ import 'server-only';
 
 import { mkdirSync, readdirSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
-import { openDatabase } from './database/client';
+import { hasFinancialSchema, openDatabase } from './database/client';
 import { storagePaths } from './storage';
 
 export function isBankingConfigured(appId?: string, redirectUrl?: string) {
@@ -32,7 +32,7 @@ export function getSetupStatus() {
   const db = openDatabase(database);
   try {
     db.get(sql`PRAGMA schema_version`);
-    return { configured, keyCount };
+    return { configured, keyCount, ready: hasFinancialSchema(db) };
   } finally {
     db.$client.close();
   }
