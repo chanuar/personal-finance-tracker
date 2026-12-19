@@ -19,6 +19,16 @@ export const bankColor = (i: number) =>
 export const sum = (rows: Row[], value: (row: Row) => number) =>
   rows.reduce((n, r) => n + value(r), 0);
 export const gross = (rows: Row[], sign: number) => sum(rows, (r) => Math.max(0, sign * r.amount));
+export const rowTitle = (r: Row) =>
+  r.note || (r.person ? (r.amount < 0 ? 'Bizum a ' : 'Bizum de ') + r.person : r.name);
+export const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+export function matchesRow(row: Row, term: string) {
+  return fold(
+    [row.name, row.person, row.note, row.category, row.bank, ...row.links.map((l) => l.note)].join(
+      ' ',
+    ),
+  ).includes(term);
+}
 export const date = (iso: string) =>
   new Date(iso + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 const glyph = (r: Row) =>
@@ -32,7 +42,15 @@ const glyph = (r: Row) =>
   );
 
 export function view(report: Report, hidden: boolean, open: (index: number) => void) {
-  const { month, currency, rows } = report;
+  const { month, currency } = report;
+  const rows = hidden
+    ? report.rows.map((r) => ({
+        ...r,
+        person: null,
+        note: null,
+        links: r.links.map((link) => ({ ...link, note: null, person: null })),
+      }))
+    : report.rows;
   const monthName = new Date(month + '-01T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
   const period = monthName[0]!.toUpperCase() + monthName.slice(1) + ' ' + month.slice(0, 4);
   const days = daily(month, rows);
@@ -67,10 +85,14 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
           <button key={r.index} className="entry" onClick={() => open(r.index)}>
             <span className="glyph">{glyph(r)}</span>
             <span>
-              <b>{r.name}</b>
+              <b>{rowTitle(r)}</b>
               <small>
                 {date(r.date)} ·{' '}
-                {r.allocated && r.amount < 0 ? 'Tu parte ' + format(r.spend) : r.bank}
+                {r.note && r.person
+                  ? r.person
+                  : r.allocated && r.amount < 0
+                    ? 'Tu parte ' + format(r.spend)
+                    : r.bank}
               </small>
             </span>
             {money(r.amount, true)}
@@ -93,7 +115,8 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
             <span className="concept">
               {glyph(r)}
               <span>
-                <b>{r.name}</b>
+                <b>{rowTitle(r)}</b>
+                {r.note && <small className="origin">{r.person ?? r.name}</small>}
                 <small className="mobile">
                   {date(r.date)} · {r.bank}
                 </small>
@@ -120,6 +143,7 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
     );
   return {
     ...report,
+    rows,
     period,
     monthName,
     days,

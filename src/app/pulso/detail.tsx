@@ -183,11 +183,13 @@ export function detail(
     body: (
       <>
         {title(r.name, r.amount)}
+        {r.note && <p className="personal-note">{r.note}</p>}
         <div className="facts">
           {fact('Cuenta', r.bank)}
           {fact('Fecha', fullDate(r.date))}
           {fact('Categoría', r.category)}
           {r.bizum && fact('Método', 'Bizum')}
+          {r.person && fact(r.amount < 0 ? 'Destinatario' : 'Remitente', r.person)}
         </div>
         {r.links.length > 0 &&
           topic(
@@ -201,11 +203,12 @@ export function detail(
           const content = (
             <>
               <span>
-                {link.purchase?.name ?? link.bank}
+                {link.purchase?.name ?? link.person ?? link.bank}
                 <small>
-                  {link.purchase && link.bank + ' · '}
+                  {(link.purchase || link.person) && link.bank + ' · '}
                   {fullDate(link.date)}
                 </small>
+                {link.note && <small className="personal-note">{link.note}</small>}
               </span>
               {money(link.amount, true)}
             </>

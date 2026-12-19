@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { dashboard } from '../../server/dashboard';
 import { openDatabase } from '../../server/database/client';
-import { accounts, banks, transactions, transactionLinks } from '../../server/database/schema';
+import {
+  accounts,
+  banks,
+  transactions,
+  transactionLinks,
+  transactionLinkNotes,
+} from '../../server/database/schema';
 import { view } from './report';
 import { movements, bizum } from './views';
 
@@ -24,7 +30,14 @@ test('reconciles daily values, filtered totals and shared purchases without chan
     db.insert(transactions)
       .values([
         { ...entry, id: 1, amountMinor: -6800, description: 'Cafe' },
-        { ...entry, id: 2, amountMinor: 3400, description: 'Bizum' },
+        {
+          ...entry,
+          id: 2,
+          amountMinor: 3400,
+          description: 'Bizum',
+          counterparty: 'Lía Ejemplo',
+          note: 'Equipo norte',
+        },
         { ...entry, id: 3, amountMinor: 800, description: 'Bizum' },
         { ...entry, id: 4, amountMinor: -5000, kindOverride: 'investment' },
       ])
@@ -32,6 +45,7 @@ test('reconciles daily values, filtered totals and shared purchases without chan
     db.insert(transactionLinks)
       .values({ kind: 'reimbursement', debitId: 1, creditId: 2, amountMinor: 3400 })
       .run();
+    db.insert(transactionLinkNotes).values({ debitId: 1, creditId: 2, note: 'Menú semanal' }).run();
     const data = dashboard(db)!;
     const visible = view(data, false, vi.fn());
     expect(visible.days[28]).toEqual({ variable: 3400, spend: 3400, flow: -7600 });
@@ -46,7 +60,18 @@ test('reconciles daily values, filtered totals and shared purchases without chan
     expect(receipts).toContain('1 movimiento');
     expect(receipts).toContain('8,00');
     expect(renderToStaticMarkup(bizum(visible))).toContain('34,00');
+    expect(renderToStaticMarkup(bizum(visible, 'lia'))).toContain('Lía Ejemplo');
+    expect(renderToStaticMarkup(bizum(visible, 'semANal'))).toContain('Equipo norte');
+    expect(renderToStaticMarkup(bizum(visible, 'missing'))).toContain('Sin movimientos');
+    expect(renderToStaticMarkup(movements(visible, { query: 'lia' }, vi.fn()))).toContain(
+      '1 movimiento',
+    );
+    expect(renderToStaticMarkup(movements(visible, { query: 'menu' }, vi.fn()))).toContain(
+      '2 movimientos',
+    );
     const masked = view(data, true, vi.fn());
+    expect(JSON.stringify(masked.rows)).not.toMatch(/Ejemplo|Equipo norte|semanal/);
+    expect(renderToStaticMarkup(bizum(masked, 'lia'))).toContain('Sin movimientos');
     expect(renderToStaticMarkup(bizum(masked))).not.toContain('€');
     expect(renderToStaticMarkup(movements(masked, {}, vi.fn()))).not.toContain('€');
   } finally {

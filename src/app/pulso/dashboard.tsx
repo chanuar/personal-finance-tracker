@@ -200,7 +200,19 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                   ))}
                 </select>
               )}
-              <button className="icon" aria-label={privacy} onClick={() => hide(!hidden)}>
+              <button
+                className="icon"
+                aria-label={privacy}
+                title={
+                  hidden
+                    ? 'Mostrar nombres, descripciones e importes'
+                    : 'Ocultar nombres, descripciones e importes'
+                }
+                onClick={() => {
+                  if (!hidden) setFilters({ ...filters, query: '' });
+                  hide(!hidden);
+                }}
+              >
                 {icon(hidden ? 'off' : 'eye', 19)}
                 <span>{privacy}</span>
               </button>
@@ -259,7 +271,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             ) : page === 'Cuentas' ? (
               accounts(v, browse)
             ) : (
-              bizum(v)
+              bizum(v, filters.query, (query) => setFilters({ query }))
             )}
           </section>
         </div>

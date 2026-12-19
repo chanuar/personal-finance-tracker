@@ -1,5 +1,15 @@
 import { icon } from './icons';
-import { bankColor, categoryStyle, date, gross, sum, type View } from './report';
+import {
+  bankColor,
+  categoryStyle,
+  date,
+  gross,
+  sum,
+  fold,
+  matchesRow,
+  rowTitle,
+  type View,
+} from './report';
 
 export type Filters = { bank?: string; category?: string; kind?: string; query?: string };
 type Browse = (filters?: Filters) => void;
@@ -51,7 +61,6 @@ export function breakdown({ groups, rows, totals, money, list }: View, browse: B
   );
 }
 
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 const types = { spend: 'Gastos', income: 'Ingresos', in: 'Entradas', out: 'Salidas' };
 export function movements(
   { rows, banks, categories, money, table }: View,
@@ -72,7 +81,7 @@ export function movements(
             : kind === 'in'
               ? r.amount > 0
               : r.amount < 0)) &&
-      fold([r.name, r.category, r.bank].join(' ')).includes(term),
+      matchesRow(r, term),
   );
   const total = sum(visible, (r) =>
     kind === 'spend' ? r.spend : kind === 'income' ? r.income : r.amount,
@@ -86,7 +95,7 @@ export function movements(
             type="search"
             autoComplete="off"
             aria-label="Buscar movimientos"
-            placeholder="Buscar por concepto, banco o categoría"
+            placeholder="Buscar por persona, descripción o banco"
             value={query}
             onChange={(e) => set({ ...filters, query: e.target.value })}
           />
@@ -222,8 +231,10 @@ export function accounts(v: View, browse: Browse) {
   );
 }
 
-export function bizum(v: View) {
+export function bizum(v: View, query = '', onQuery?: (value: string) => void) {
   const rows = v.rows.filter((r) => r.bizum && r.kind !== 'transfer');
+  const term = fold(query.trim());
+  const visible = rows.filter((r) => matchesRow(r, term));
   const shared = v.rows.filter((r) => r.allocated > 0 && r.amount < 0);
   return (
     <>
@@ -238,7 +249,7 @@ export function bizum(v: View) {
       {shared.map((r) => (
         <button className="share" key={r.index} onClick={() => v.open(r.index)}>
           <div>
-            <b>{r.name}</b>
+            <b>{rowTitle(r)}</b>
             <small>
               {date(r.date)} · {r.bank}
             </small>
@@ -254,10 +265,23 @@ export function bizum(v: View) {
           {icon('next', 16)}
         </button>
       ))}
-      <div className="section-title">
+      <div className="section-title activity">
         <h2>Actividad</h2>
+        {onQuery && (
+          <label className="search">
+            {icon('search')}
+            <input
+              type="search"
+              autoComplete="off"
+              aria-label="Buscar Bizum"
+              placeholder="Buscar por persona o descripción"
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+            />
+          </label>
+        )}
       </div>
-      {v.table(rows)}
+      {v.table(visible)}
     </>
   );
 }
