@@ -16,7 +16,9 @@ export function CategoryForm({
   saving: boolean;
   persist: (edit: CategoryEdit) => void;
 }) {
-  const [choice, choose] = useState(row?.categoryOrigin ? 'use:' + row.category : '');
+  const [choice, choose] = useState(
+    row?.categoryOrigin ? (row.category === 'Sin categoría' ? 'clear' : 'use:' + row.category) : '',
+  );
   const [name, rename] = useState('');
   const create = choice === 'create';
   const assign = create || choice.startsWith('use:');
@@ -101,8 +103,8 @@ export function CategoryForm({
             <label className="check">
               <input type="checkbox" name="history" />
               {count === 1
-                ? 'Aplicar también a otra compra de este comercio'
-                : 'Aplicar también a las ' + count + ' compras anteriores de este comercio'}
+                ? 'Aplicar también a 1 compra de este comercio en el historial'
+                : 'Aplicar también a ' + count + ' compras de este comercio en el historial'}
             </label>
           )}
         </>

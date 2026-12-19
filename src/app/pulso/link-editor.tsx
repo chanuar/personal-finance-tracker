@@ -369,5 +369,13 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
       </div>
     );
   }
-  return { editor, notice };
+  const batch = hidden
+    ? undefined
+    : (report: Report, entries: string[]) => (
+        <>
+          <CategoryForm report={report} entries={entries} saving={saving} persist={persist} />
+          {error && <p role="alert">{error}</p>}
+        </>
+      );
+  return { editor, notice, batch };
 }

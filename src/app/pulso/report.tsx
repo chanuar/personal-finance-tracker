@@ -101,7 +101,7 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
           </button>
         ))
       : empty;
-  const table = (items: Row[]) =>
+  const table = (items: Row[], selection?: { refs: string[]; toggle: (ref: string) => void }) =>
     items.length ? (
       <>
         <div className="row head">
@@ -112,9 +112,15 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
           <span>Importe</span>
         </div>
         {items.map((r) => (
-          <button key={r.index} className="row" onClick={() => open(r.index)}>
+          <button
+            key={r.index}
+            className="row"
+            disabled={!!selection && !r.editable}
+            aria-pressed={selection?.refs.includes(r.ref)}
+            onClick={() => (selection ? selection.toggle(r.ref) : open(r.index))}
+          >
             <span className="concept">
-              {glyph(r)}
+              {selection ? <span className="tickbox" aria-hidden="true" /> : glyph(r)}
               <span>
                 <b>{rowTitle(r)}</b>
                 {r.note && <small className="origin">{r.person ?? r.name}</small>}
@@ -136,7 +142,7 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
             <span className="muted">{r.bank}</span>
             <span className="muted">{date(r.date)}</span>
             {money(r.amount, true)}
-            {icon('next', 15)}
+            {!selection && icon('next', 15)}
           </button>
         ))}
       </>

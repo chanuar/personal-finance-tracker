@@ -41,7 +41,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const [trail, setTrail] = useState<Detail[]>([]);
   const [hidden, hide] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
-  const { editor, notice } = useLinkEditor(refresh, hidden, trail.at(-1));
+  const { editor, notice, batch } = useLinkEditor(refresh, hidden, trail.at(-1));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,6 +50,9 @@ export default function Dashboard({ sync }: { sync: boolean }) {
         const data = await readReport(period, controller.signal);
         if (!controller.signal.aborted) {
           setReport(data);
+          setFilters((current) =>
+            current.selected ? { ...current, selected: undefined } : current,
+          );
           setTrail([]);
           setFailed(false);
         }
@@ -209,7 +212,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                     : 'Ocultar nombres, descripciones e importes'
                 }
                 onClick={() => {
-                  if (!hidden) setFilters({ ...filters, query: '' });
+                  if (!hidden) setFilters({ ...filters, query: '', selected: undefined });
                   hide(!hidden);
                 }}
               >
@@ -267,7 +270,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 {breakdown(v, browse)}
               </>
             ) : page === 'Movimientos' ? (
-              movements(v, filters, setFilters)
+              movements(v, filters, setFilters, batch)
             ) : page === 'Cuentas' ? (
               accounts(v, browse)
             ) : (

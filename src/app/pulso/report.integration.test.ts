@@ -15,6 +15,46 @@ import { movements, bizum } from './views';
 
 vi.mock('server-only', () => ({}));
 
+test('selects only visible uncategorized expenses and displays the adjusted spend', () => {
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts).values({ currency: 'EUR', name: 'Card', bankId: 1 }).run();
+    const row = {
+      accountId: 1,
+      currency: 'EUR',
+      status: 'booked',
+      bookingDate: '2024-02-01',
+    } as const;
+    db.insert(transactions)
+      .values([
+        { ...row, amountMinor: -1000, description: 'Tienda Norte' },
+        { ...row, amountMinor: 400, description: 'Bizum' },
+        { ...row, amountMinor: -700, description: 'Cafe' },
+        { ...row, amountMinor: -300, kindOverride: 'investment' },
+      ])
+      .run();
+    db.insert(transactionLinks)
+      .values({ kind: 'reimbursement', debitId: 1, creditId: 2, amountMinor: 400 })
+      .run();
+    const v = view(dashboard(db)!, false, vi.fn());
+    const ref = v.rows.at(-1)!.ref;
+    const batch = vi.fn(() => null);
+    const html = renderToStaticMarkup(
+      movements(v, { kind: 'pending', selected: [ref] }, vi.fn(), batch),
+    );
+    expect(batch).toHaveBeenCalledWith(v, [ref]);
+    expect(html).toContain('1 de 1 seleccionados');
+    expect(html).toContain('Tienda Norte');
+    expect(html).toContain('6,00');
+    expect(html).not.toContain('Bizum recibido');
+    expect(html).not.toContain('Cafe');
+  } finally {
+    db.$client.close();
+  }
+});
+
 test('reconciles daily values, filtered totals and shared purchases without changing original charges', () => {
   const db = openDatabase(':memory:');
   try {

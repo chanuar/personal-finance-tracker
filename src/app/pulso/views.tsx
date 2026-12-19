@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { icon } from './icons';
 import {
   bankColor,
@@ -11,7 +12,13 @@ import {
   type View,
 } from './report';
 
-export type Filters = { bank?: string; category?: string; kind?: string; query?: string };
+export type Filters = {
+  bank?: string;
+  category?: string;
+  kind?: string;
+  query?: string;
+  selected?: string[];
+};
 type Browse = (filters?: Filters) => void;
 
 export function breakdown({ groups, rows, totals, money, list, colors }: View, browse: Browse) {
@@ -61,31 +68,47 @@ export function breakdown({ groups, rows, totals, money, list, colors }: View, b
   );
 }
 
-const types = { spend: 'Gastos', income: 'Ingresos', in: 'Entradas', out: 'Salidas' };
+const types = {
+  spend: 'Gastos',
+  income: 'Ingresos',
+  in: 'Entradas',
+  out: 'Salidas',
+};
 export function movements(
-  { rows, banks, categories, money, table }: View,
+  v: View,
   filters: Filters,
-  set: (filters: Filters) => void,
+  update: (filters: Filters) => void,
+  batch?: (report: View, entries: string[]) => ReactNode,
 ) {
-  const { bank, category, kind, query = '' } = filters;
+  const { rows, banks, categories, money, table } = v;
+  const { bank, category, kind, query = '', selected } = filters;
+  const set = (next: Filters) => update({ ...next, selected: undefined });
   const term = fold(query.trim());
-  const visible = rows.filter(
+  const matches = rows.filter((r) => (!bank || r.bank === bank) && matchesRow(r, term));
+  const pending = matches.filter((r) => r.pending).length;
+  const spending = kind === 'spend' || kind === 'pending';
+  const visible = matches.filter(
     (r) =>
-      (!bank || r.bank === bank) &&
       (!category || r.category === category) &&
       (!kind ||
-        (kind === 'spend'
-          ? r.spend !== 0
-          : kind === 'income'
-            ? r.income !== 0
-            : kind === 'in'
-              ? r.amount > 0
-              : r.amount < 0)) &&
-      matchesRow(r, term),
+        (kind === 'pending'
+          ? r.pending
+          : kind === 'spend'
+            ? r.spend !== 0
+            : kind === 'income'
+              ? r.income !== 0
+              : kind === 'in'
+                ? r.amount > 0
+                : r.amount < 0)),
   );
-  const total = sum(visible, (r) =>
-    kind === 'spend' ? r.spend : kind === 'income' ? r.income : r.amount,
-  );
+  const eligible = visible.filter((r) => r.editable).map((r) => r.ref);
+  const select = (refs?: string[]) => update({ ...filters, selected: refs });
+  const selection = selected && {
+    refs: selected,
+    toggle: (ref: string) =>
+      select(selected.includes(ref) ? selected.filter((s) => s !== ref) : [...selected, ref]),
+  };
+  const total = sum(visible, (r) => (spending ? r.spend : kind === 'income' ? r.income : r.amount));
   return (
     <>
       <div className="filterbar">
@@ -113,7 +136,13 @@ export function movements(
         <select
           aria-label="Categoría"
           value={category ?? ''}
-          onChange={(e) => set({ ...filters, category: e.target.value })}
+          onChange={(e) =>
+            set({
+              ...filters,
+              category: e.target.value,
+              kind: kind === 'pending' ? undefined : kind,
+            })
+          }
         >
           <option value="">Categorías</option>
           {categories.map((c) => (
@@ -122,7 +151,7 @@ export function movements(
         </select>
         <select
           aria-label="Tipo"
-          value={kind ?? ''}
+          value={spending ? 'spend' : (kind ?? '')}
           onChange={(e) => set({ ...filters, kind: e.target.value })}
         >
           <option value="">Todos los tipos</option>
@@ -136,21 +165,55 @@ export function movements(
           Limpiar
         </button>
       </div>
+      <div className="between">
+        <button
+          className="pending"
+          aria-pressed={kind === 'pending'}
+          onClick={() => set({ bank, query, kind: kind === 'pending' ? undefined : 'pending' })}
+        >
+          Sin categorizar <b>{pending}</b>
+        </button>
+        {batch && (
+          <button
+            className="textlink"
+            disabled={!eligible.length && !selected}
+            onClick={() => select(selected ? undefined : [])}
+          >
+            {selected ? 'Cancelar' : 'Seleccionar'}
+          </button>
+        )}
+      </div>
       <div className="meta" aria-live="polite">
         <span>
           {visible.length} {visible.length === 1 ? 'movimiento' : 'movimientos'}
         </span>
         <span>
-          {kind === 'spend' ? 'Gasto real' : kind === 'income' ? 'Ingresos' : 'Suma de importes'}{' '}
+          {spending ? 'Gasto real' : kind === 'income' ? 'Ingresos' : 'Suma de importes'}{' '}
           {money(total)}
         </span>
       </div>
-      {(kind === 'spend' || kind === 'income') && (
+      {(spending || kind === 'income') && (
         <p className="hint">
           El total descuenta los reembolsos vinculados. Cada fila conserva el importe original.
         </p>
       )}
-      {table(visible)}
+      {selected && batch && (
+        <div className="link-editor bulk">
+          <div className="between">
+            <span aria-live="polite">
+              {selected.length} de {eligible.length} seleccionados
+            </span>
+            <button
+              className="textlink"
+              onClick={() => select(selected.length === eligible.length ? [] : eligible)}
+            >
+              {selected.length === eligible.length ? 'Desmarcar todos' : 'Marcar todos'}
+            </button>
+          </div>
+          {selected.length > 0 && batch(v, selected)}
+        </div>
+      )}
+      {table(visible, selection)}
     </>
   );
 }
