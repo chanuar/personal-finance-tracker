@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Report } from '../../server/dashboard';
 import AutoSync from '../auto-sync';
 import Chart from './chart';
+import { StatementImport } from './statement-import';
 import { detail, Sheet, type Detail } from './detail';
 import { readReport, useLinkEditor } from './link-editor';
 import { brand, icon } from './icons';
@@ -126,10 +127,11 @@ export default function Dashboard({ sync }: { sync: boolean }) {
           {!failed && (
             <p role="status">
               {report === null
-                ? 'Aún no hay movimientos contabilizados. Conecta un banco para empezar.'
+                ? 'Conecta un banco o importa un extracto PDF de Trade Republic para empezar.'
                 : 'Cargando movimientos…'}
             </p>
           )}
+          {report === null && <StatementImport onImport={refresh} />}
           {settings}
         </div>
       </div>
@@ -270,7 +272,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 {breakdown(v, browse)}
               </>
             ) : page === 'Movimientos' ? (
-              movements(v, filters, setFilters, batch)
+              movements(v, filters, setFilters, batch, refresh)
             ) : page === 'Cuentas' ? (
               accounts(v, browse)
             ) : (

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { icon } from './icons';
+import { StatementImport } from './statement-import';
 import {
   bankColor,
   categoryStyle,
@@ -79,6 +80,7 @@ export function movements(
   filters: Filters,
   update: (filters: Filters) => void,
   batch?: (report: View, entries: string[]) => ReactNode,
+  onImport?: () => void,
 ) {
   const { rows, banks, categories, money, table } = v;
   const { bank, category, kind, query = '', selected } = filters;
@@ -165,7 +167,7 @@ export function movements(
           Limpiar
         </button>
       </div>
-      <div className="between">
+      <div className="between movement-actions">
         <button
           className="pending"
           aria-pressed={kind === 'pending'}
@@ -173,6 +175,7 @@ export function movements(
         >
           Sin categorizar <b>{pending}</b>
         </button>
+        {batch && !selected && onImport && <StatementImport onImport={onImport} />}
         {batch && (
           <button
             className="textlink"
