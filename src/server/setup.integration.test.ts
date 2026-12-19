@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Home from '../app/page';
+import { POST } from '../app/api/dashboard/route';
 import { openDatabase } from './database/client';
 import { getSetupStatus } from './setup';
 import { storagePaths } from './storage';
@@ -23,6 +24,26 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
+});
+
+test('requires a local origin for dashboard reads and disables caching', async () => {
+  vi.stubEnv('LOCAL_BANK_HTTPS', '1');
+  const read = (host: string, origin: string, body = '{}') =>
+    POST(
+      new Request('https://localhost:3000/api/dashboard', {
+        method: 'POST',
+        headers: { host, origin, 'content-type': 'application/json' },
+        body,
+      }),
+    );
+  expect((await read('localhost:3000', 'https://outside.test')).status).toBe(403);
+  expect((await read('outside.test:3000', 'https://outside.test:3000')).status).toBe(403);
+  expect(
+    (await read('localhost:3000', 'https://localhost:3000', '{"month":"invalid"}')).status,
+  ).toBe(400);
+  const response = await read('localhost:3000', 'https://localhost:3000');
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  expect(await response.json()).toBeNull();
 });
 
 test('rejects relative storage and storage inside the project', () => {

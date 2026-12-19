@@ -2,6 +2,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
 import { setClassification } from './classification';
+import { dashboard } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries, monthlySummary } from './monthly-summary';
@@ -82,6 +83,15 @@ test('applies several repayments to the original meal and counts only the unallo
     { debitId: 1, creditId: 2, amountMinor: 2000, kind: 'reimbursement' },
     { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
   ]);
+  const meal = dashboard(db, '2026-12')!.rows.find((r) => r.spend);
+  expect(meal).toMatchObject({ spend: 2000, flow: -6000, allocated: 4000 });
+  expect(meal?.links).toContainEqual({
+    index: null,
+    bank: 'Test',
+    date: '2027-01-01',
+    amount: 2000,
+  });
+  expect(dashboard(db)?.rows.find((r) => r.amount > 0)).toMatchObject({ income: 500, flow: 2500 });
   expect(monthlySummary(db, '2026-12')).toMatchObject([
     {
       currency: 'EUR',
@@ -123,6 +133,27 @@ test('isolates currencies and counts only booked entries by booking date', () =>
     { currency: 'EUR', incomeMinor: 10000, expensesMinor: 1500, savingsMinor: 8500 },
     { currency: 'USD', incomeMinor: 0, expensesMinor: 900, savingsMinor: -900 },
   ]);
+});
+
+test('limits the dashboard to booked rows in one currency and strips private references', () => {
+  expect(dashboard(db)).toBeNull();
+  db.insert(transactions)
+    .values([
+      { ...entry, id: 1, amountMinor: -1000, description: 'Café 12345678' },
+      { ...entry, id: 2, amountMinor: 700, description: 'Bizum private memo' },
+      { ...entry, id: 3, amountMinor: 400, status: 'pending' },
+      { ...entry, id: 4, amountMinor: 400, accountId: 3, currency: 'USD' },
+    ])
+    .run();
+  setClassification(db, 1, { category: 'Vivienda' });
+  const report = dashboard(db)!;
+  expect(report.rows).toHaveLength(2);
+  expect(report.rows).toMatchObject([
+    { name: 'Bizum recibido', income: 700 },
+    { name: 'CAFE', spend: 1000, variable: 0 },
+  ]);
+  expect(JSON.stringify(report)).not.toMatch(/12345678|private memo|Checking|accountId|"id"/i);
+  expect(dashboard(db, undefined, 'USD')?.totals.cashFlowMinor).toBe(400);
 });
 
 test('rejects invalid months and totals that lose precision', () => {

@@ -3,7 +3,14 @@ import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import { classify, postingsWithDetails } from './classification';
 import type { openDatabase } from './database/client';
-import { categories, merchantRules, transactions, transactionLinks } from './database/schema';
+import {
+  accounts,
+  banks,
+  categories,
+  merchantRules,
+  transactions,
+  transactionLinks,
+} from './database/schema';
 
 type Database = ReturnType<typeof openDatabase>;
 type Entry = Pick<
@@ -16,12 +23,14 @@ type Entry = Pick<
   | 'kindOverride'
   | 'categoryOrigin'
 > & {
+  date: string;
+  bank: string;
   category: string | null;
   transfer: number;
   allocated: number;
 };
 
-export function monthlyEntries(db: Database, month: string) {
+export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid month');
   const start = month + '-01';
   return db.transaction((tx) => {
@@ -33,20 +42,24 @@ export function monthlyEntries(db: Database, month: string) {
     const preferences = new Map(saved.map((r) => [r.merchant, r.name]));
     const rows = tx.all<Entry>(sql`
       select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty,
-        t.details as description,
+        t.details as description, t.booking_date as date, b.name as bank,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
         exists (select 1 from ${transactionLinks} where kind = 'transfer'
           and (debit_id = t.id or credit_id = t.id)) as transfer,
         coalesce((select sum(amount_minor) from ${transactionLinks} where kind = 'reimbursement'
           and (debit_id = t.id or credit_id = t.id)), 0) as allocated
       from ${postingsWithDetails} t left join ${categories} c on t.category_id = c.id
+      join ${accounts} a on a.id = t.account_id join ${banks} b on b.id = a.bank_id
       where t.status = 'booked' and t.booking_date >= ${start}
         and t.booking_date < date(${start}, '+1 month')
       order by t.currency, t.booking_date, t.id
     `);
     return rows.map((row) => {
       const { id, currency, amountMinor, allocated } = row;
-      const { kind, bizum, merchant, suggestion } = classify(row);
+      const { kind: inferred, bizum, merchant, suggestion } = classify(row);
+      const kind = row.transfer ? ('transfer' as const) : inferred;
+      const flow = row.transfer ? 0 : amountMinor;
+      const remaining = flow < 0 ? flow + allocated : flow - allocated;
       const manual = row.categoryOrigin === 'manual';
       const category = manual
         ? row.category
@@ -57,7 +70,13 @@ export function monthlyEntries(db: Database, month: string) {
         amountMinor,
         allocated,
         bizum,
-        kind: row.transfer ? ('transfer' as const) : kind,
+        kind,
+        bank: row.bank,
+        date: row.date,
+        merchant,
+        flow,
+        income: kind === 'income' || kind === 'interest' ? remaining : 0,
+        spend: kind === 'expense' || kind === 'financing' || kind === 'refund' ? -remaining : 0,
         category: row.transfer ? null : category,
         categoryOrigin: row.transfer || !category ? null : manual ? 'manual' : 'rule',
       };
@@ -90,11 +109,15 @@ function safe(amount: number) {
 }
 
 export function monthlySummary(db: Database, month: string) {
-  const groups = Map.groupBy(monthlyEntries(db, month), (row) => row.currency);
+  return summarize(monthlyEntries(db, month));
+}
+
+export function summarize(entries: ReturnType<typeof monthlyEntries>) {
+  const groups = Map.groupBy(entries, (row) => row.currency);
   return Array.from(groups, ([currency, rows]) => {
     const totals = emptyTotals();
     const spending = new Map<string | null, number>();
-    for (const { kind, amountMinor, allocated, bizum, category } of rows) {
+    for (const { kind, amountMinor, allocated, bizum, category, income, spend } of rows) {
       if (kind === 'transfer' || !amountMinor) continue;
       const debit = amountMinor < 0;
       const amount = Math.abs(amountMinor);
@@ -113,14 +136,13 @@ export function monthlySummary(db: Database, month: string) {
         if (debit) totals.investmentOutMinor += remaining;
         else totals.investmentInMinor += remaining;
       } else if (kind === 'income' || kind === 'interest') {
-        totals.incomeMinor += remaining;
+        totals.incomeMinor += income;
         if (kind === 'interest') totals.interestMinor += remaining;
       } else {
         if (kind === 'financing') totals.financingMinor += remaining;
         if (kind === 'refund') totals.refundsMinor += remaining;
-        const expense = debit ? remaining : -remaining;
-        totals.expensesMinor = safe(totals.expensesMinor + expense);
-        spending.set(category, safe((spending.get(category) ?? 0) + expense));
+        totals.expensesMinor = safe(totals.expensesMinor + spend);
+        spending.set(category, safe((spending.get(category) ?? 0) + spend));
       }
     }
     Object.values(totals).forEach(safe);
