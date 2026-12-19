@@ -1,31 +1,138 @@
 import 'server-only';
 
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { classify, postingsWithDetails } from './classification';
 import type { openDatabase } from './database/client';
-import { transactions, transactionLinks } from './database/schema';
+import { categories, merchantRules, transactions, transactionLinks } from './database/schema';
 
-export function monthlySummary(db: ReturnType<typeof openDatabase>, month: string) {
+type Database = ReturnType<typeof openDatabase>;
+type Entry = Pick<
+  typeof transactions.$inferSelect,
+  | 'id'
+  | 'currency'
+  | 'amountMinor'
+  | 'description'
+  | 'counterparty'
+  | 'kindOverride'
+  | 'categoryOrigin'
+> & {
+  category: string | null;
+  transfer: number;
+  allocated: number;
+};
+
+export function monthlyEntries(db: Database, month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid month');
-
   const start = month + '-01';
-  const totals = db.all<{ currency: string; incomeMinor: number; expensesMinor: number }>(sql`
-    select t.currency,
-      sum(case when t.amount_minor > 0 then t.amount_minor - coalesce((
-        select sum(amount_minor) from ${transactionLinks} where credit_id = t.id
-      ), 0) else 0 end) as incomeMinor,
-      sum(case when t.amount_minor < 0 then -t.amount_minor - coalesce((
-        select sum(amount_minor) from ${transactionLinks} where debit_id = t.id
-      ), 0) else 0 end) as expensesMinor
-    from ${transactions} t
-    where t.status = 'booked' and t.booking_date >= ${start}
-      and t.booking_date < date(${start}, '+1 month')
-    group by t.currency
-    order by t.currency
-  `);
+  return db.transaction((tx) => {
+    const saved = tx
+      .select({ merchant: merchantRules.merchant, name: categories.name })
+      .from(merchantRules)
+      .innerJoin(categories, eq(categories.id, merchantRules.categoryId))
+      .all();
+    const preferences = new Map(saved.map((r) => [r.merchant, r.name]));
+    const rows = tx.all<Entry>(sql`
+      select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty,
+        t.details as description,
+        t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
+        exists (select 1 from ${transactionLinks} where kind = 'transfer'
+          and (debit_id = t.id or credit_id = t.id)) as transfer,
+        coalesce((select sum(amount_minor) from ${transactionLinks} where kind = 'reimbursement'
+          and (debit_id = t.id or credit_id = t.id)), 0) as allocated
+      from ${postingsWithDetails} t left join ${categories} c on t.category_id = c.id
+      where t.status = 'booked' and t.booking_date >= ${start}
+        and t.booking_date < date(${start}, '+1 month')
+      order by t.currency, t.booking_date, t.id
+    `);
+    return rows.map((row) => {
+      const { id, currency, amountMinor, allocated } = row;
+      const { kind, bizum, merchant, suggestion } = classify(row);
+      const manual = row.categoryOrigin === 'manual';
+      const category = manual
+        ? row.category
+        : (preferences.get(merchant) ?? row.category ?? suggestion);
+      return {
+        id,
+        currency,
+        amountMinor,
+        allocated,
+        bizum,
+        kind: row.transfer ? ('transfer' as const) : kind,
+        category: row.transfer ? null : category,
+        categoryOrigin: row.transfer || !category ? null : manual ? 'manual' : 'rule',
+      };
+    });
+  });
+}
 
-  return totals.map(({ currency, incomeMinor, expensesMinor }) => {
-    if (!Number.isSafeInteger(incomeMinor) || !Number.isSafeInteger(expensesMinor))
-      throw new RangeError('Monthly total exceeds safe integer precision');
-    return { currency, incomeMinor, expensesMinor, savingsMinor: incomeMinor - expensesMinor };
+function emptyTotals() {
+  return {
+    cashInMinor: 0,
+    cashOutMinor: 0,
+    incomeMinor: 0,
+    expensesMinor: 0,
+    investmentInMinor: 0,
+    investmentOutMinor: 0,
+    financingMinor: 0,
+    interestMinor: 0,
+    refundsMinor: 0,
+    bizumInMinor: 0,
+    bizumOutMinor: 0,
+    reimbursedMinor: 0,
+    reimbursementsReceivedMinor: 0,
+  };
+}
+
+function safe(amount: number) {
+  if (!Number.isSafeInteger(amount))
+    throw new RangeError('Monthly total exceeds safe integer precision');
+  return amount;
+}
+
+export function monthlySummary(db: Database, month: string) {
+  const groups = Map.groupBy(monthlyEntries(db, month), (row) => row.currency);
+  return Array.from(groups, ([currency, rows]) => {
+    const totals = emptyTotals();
+    const spending = new Map<string | null, number>();
+    for (const { kind, amountMinor, allocated, bizum, category } of rows) {
+      if (kind === 'transfer' || !amountMinor) continue;
+      const debit = amountMinor < 0;
+      const amount = Math.abs(amountMinor);
+      const remaining = amount - allocated;
+      if (debit) {
+        totals.cashOutMinor += amount;
+        totals.reimbursedMinor += allocated;
+        if (bizum) totals.bizumOutMinor += amount;
+      } else {
+        totals.cashInMinor += amount;
+        totals.reimbursementsReceivedMinor += allocated;
+        if (bizum) totals.bizumInMinor += amount;
+      }
+      if (!remaining) continue;
+      if (kind === 'investment') {
+        if (debit) totals.investmentOutMinor += remaining;
+        else totals.investmentInMinor += remaining;
+      } else if (kind === 'income' || kind === 'interest') {
+        totals.incomeMinor += remaining;
+        if (kind === 'interest') totals.interestMinor += remaining;
+      } else {
+        if (kind === 'financing') totals.financingMinor += remaining;
+        if (kind === 'refund') totals.refundsMinor += remaining;
+        const expense = debit ? remaining : -remaining;
+        totals.expensesMinor = safe(totals.expensesMinor + expense);
+        spending.set(category, safe((spending.get(category) ?? 0) + expense));
+      }
+    }
+    Object.values(totals).forEach(safe);
+    return {
+      currency,
+      ...totals,
+      savingsMinor: safe(totals.incomeMinor - totals.expensesMinor),
+      cashFlowMinor: totals.cashInMinor - totals.cashOutMinor,
+      spendingByCategory: Array.from(spending, ([category, amountMinor]) => ({
+        category,
+        amountMinor,
+      })),
+    };
   });
 }

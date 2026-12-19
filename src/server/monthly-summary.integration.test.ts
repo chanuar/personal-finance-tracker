@@ -1,9 +1,10 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
+import { setClassification } from './classification';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
-import { monthlySummary } from './monthly-summary';
+import { monthlyEntries, monthlySummary } from './monthly-summary';
 import { linkTransactions, transferSuggestions, unlinkTransactions } from './transaction-links';
 
 vi.mock('server-only', () => ({}));
@@ -44,11 +45,25 @@ test('excludes both sides of confirmed transfers across years and keeps unrelate
   db.insert(transactionLinks)
     .values({ debitId: 1, creditId: 2, amountMinor: 5000, kind: 'transfer' })
     .run();
-  expect(monthlySummary(db, '2026-12')).toEqual([
-    { currency: 'EUR', incomeMinor: 5000, expensesMinor: 5000, savingsMinor: 0 },
+  expect(monthlySummary(db, '2026-12')).toMatchObject([
+    {
+      currency: 'EUR',
+      incomeMinor: 5000,
+      expensesMinor: 5000,
+      savingsMinor: 0,
+      cashInMinor: 5000,
+      cashOutMinor: 5000,
+    },
   ]);
-  expect(monthlySummary(db, '2027-01')).toEqual([
-    { currency: 'EUR', incomeMinor: 0, expensesMinor: 0, savingsMinor: 0 },
+  expect(monthlySummary(db, '2027-01')).toMatchObject([
+    {
+      currency: 'EUR',
+      incomeMinor: 0,
+      expensesMinor: 0,
+      savingsMinor: 0,
+      cashInMinor: 0,
+      cashOutMinor: 0,
+    },
   ]);
 });
 
@@ -56,22 +71,40 @@ test('applies several repayments to the original meal and counts only the unallo
   db.insert(transactions)
     .values([
       { ...entry, id: 1, amountMinor: -6000 },
-      { ...entry, id: 2, accountId: 2, amountMinor: 2000 },
-      { ...entry, id: 3, amountMinor: 2500, bookingDate: '2027-01-01' },
+      { ...entry, id: 2, accountId: 2, amountMinor: 2000, description: 'Bizum' },
+      { ...entry, id: 3, amountMinor: 2500, description: 'Bizum', bookingDate: '2027-01-01' },
       { ...entry, id: 4, amountMinor: -1200, description: 'Bizum', bookingDate: '2027-01-01' },
     ])
     .run();
-  db.insert(transactionLinks)
-    .values([
-      { debitId: 1, creditId: 2, amountMinor: 2000, kind: 'reimbursement' },
-      { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
-    ])
-    .run();
-  expect(monthlySummary(db, '2026-12')).toEqual([
-    { currency: 'EUR', incomeMinor: 0, expensesMinor: 2000, savingsMinor: -2000 },
+  setClassification(db, 1, { category: 'Comida' });
+  setClassification(db, 4, { category: 'Comida' });
+  linkTransactions(db, [
+    { debitId: 1, creditId: 2, amountMinor: 2000, kind: 'reimbursement' },
+    { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
   ]);
-  expect(monthlySummary(db, '2027-01')).toEqual([
-    { currency: 'EUR', incomeMinor: 500, expensesMinor: 1200, savingsMinor: -700 },
+  expect(monthlySummary(db, '2026-12')).toMatchObject([
+    {
+      currency: 'EUR',
+      incomeMinor: 0,
+      expensesMinor: 2000,
+      savingsMinor: -2000,
+      cashFlowMinor: -4000,
+      reimbursedMinor: 4000,
+      reimbursementsReceivedMinor: 2000,
+      spendingByCategory: [{ category: 'Comida', amountMinor: 2000 }],
+    },
+  ]);
+  expect(monthlySummary(db, '2027-01')).toMatchObject([
+    {
+      currency: 'EUR',
+      incomeMinor: 500,
+      expensesMinor: 1200,
+      savingsMinor: -700,
+      cashFlowMinor: 1300,
+      bizumInMinor: 2500,
+      bizumOutMinor: 1200,
+      spendingByCategory: [{ category: 'Comida', amountMinor: 1200 }],
+    },
   ]);
 });
 
@@ -86,7 +119,7 @@ test('isolates currencies and counts only booked entries by booking date', () =>
     ])
     .run();
   expect(monthlySummary(db, '2026-11')).toEqual([]);
-  expect(monthlySummary(db, '2026-12')).toEqual([
+  expect(monthlySummary(db, '2026-12')).toMatchObject([
     { currency: 'EUR', incomeMinor: 10000, expensesMinor: 1500, savingsMinor: 8500 },
     { currency: 'USD', incomeMinor: 0, expensesMinor: 900, savingsMinor: -900 },
   ]);
@@ -101,6 +134,89 @@ test('rejects invalid months and totals that lose precision', () => {
     ])
     .run();
   expect(() => monthlySummary(db, '2026-12')).toThrow(RangeError);
+});
+
+test('counts financing with spending, interest with income and investment trades only in cash flow', () => {
+  db.insert(transactions)
+    .values([
+      { ...entry, amountMinor: 4000, description: 'Nómina' },
+      { ...entry, amountMinor: 75, description: 'Interés · Saldo' },
+      { ...entry, amountMinor: -1000, description: 'Operar · Compra' },
+      { ...entry, amountMinor: 500, description: 'Operar · Venta' },
+      { ...entry, amountMinor: -800, description: 'Cuota préstamo' },
+      { ...entry, amountMinor: -600, description: 'Tarjeta · Supermercado' },
+      { ...entry, amountMinor: 100, description: 'Devolución tarjeta' },
+    ])
+    .run();
+  expect(monthlySummary(db, '2026-12')).toMatchObject([
+    {
+      incomeMinor: 4075,
+      interestMinor: 75,
+      expensesMinor: 1300,
+      financingMinor: 800,
+      refundsMinor: 100,
+      savingsMinor: 2775,
+      investmentInMinor: 500,
+      investmentOutMinor: 1000,
+      cashInMinor: 4675,
+      cashOutMinor: 2400,
+      cashFlowMinor: 2275,
+    },
+  ]);
+  setClassification(db, 3, { kind: 'expense', category: 'Personal' });
+  expect(monthlySummary(db, '2026-12')[0]).toMatchObject({
+    investmentOutMinor: 0,
+    expensesMinor: 2300,
+    cashFlowMinor: 2275,
+  });
+  setClassification(db, 3, { kind: null, category: null });
+  expect(monthlySummary(db, '2026-12')[0]?.investmentOutMinor).toBe(1000);
+});
+
+test('moves a confirmed refund to the original purchase once and rolls back an invalid split', () => {
+  db.insert(transactions)
+    .values([
+      { ...entry, amountMinor: -800 },
+      { ...entry, amountMinor: 500, description: 'Refund', bookingDate: '2027-01-03' },
+      { ...entry, amountMinor: 400, description: 'Bizum' },
+    ])
+    .run();
+  const link = { debitId: 1, creditId: 2, kind: 'reimbursement', amountMinor: 500 } as const;
+  expect(() => linkTransactions(db, [link, { ...link, creditId: 3, amountMinor: 400 }])).toThrow(
+    /exceeds/,
+  );
+  expect(db.select().from(transactionLinks).all()).toHaveLength(0);
+  expect(monthlySummary(db, '2027-01')[0]).toMatchObject({ expensesMinor: -500, incomeMinor: 0 });
+  linkTransactions(db, [link]);
+  expect(monthlySummary(db, '2026-12')[0]).toMatchObject({ expensesMinor: 300, incomeMinor: 400 });
+  expect(monthlySummary(db, '2027-01')[0]).toMatchObject({
+    expensesMinor: 0,
+    incomeMinor: 0,
+    cashInMinor: 500,
+  });
+});
+
+test('learns normalized merchant preferences only when requested and never replaces manual edits', () => {
+  const purchase = { ...entry, amountMinor: -100, description: 'Tarjeta · Cafetería Uno' };
+  db.insert(transactions).values([purchase, purchase]).run();
+  setClassification(db, 1, { category: 'Personal' });
+  const categories = () => monthlyEntries(db, '2026-12').map((t) => t.category);
+  expect(categories()).toEqual(['Personal', 'Restauración']);
+  setClassification(db, 2, { category: 'Trabajo', remember: true });
+  db.insert(transactions)
+    .values([
+      { ...purchase, description: null, counterparty: 'CAFETERIA  UNO' },
+      { ...purchase, description: 'Cafetería Dos' },
+      { ...purchase, description: 'Bizum', counterparty: 'Cafetería Uno' },
+    ])
+    .run();
+  expect(categories()).toEqual(['Personal', 'Trabajo', 'Trabajo', 'Restauración', null]);
+  expect(() => setClassification(db, 5, { category: 'Otro', remember: true })).toThrow(/merchant/);
+  expect(() => setClassification(db, 1, { category: '  ' })).toThrow(/category/);
+  setClassification(db, 2, { category: 'Ocio', remember: true });
+  expect(categories()).toEqual(['Personal', 'Ocio', 'Ocio', 'Restauración', null]);
+  setClassification(db, 2, { category: null, remember: true });
+  expect(categories()).toEqual(['Personal', 'Restauración', 'Restauración', 'Restauración', null]);
 });
 
 test('suggests cross-month top-ups, flags repeated amounts and excludes only confirmed pairs', () => {

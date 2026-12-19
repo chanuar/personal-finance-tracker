@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../database/client';
 import { balances, banks, connections, transactions, transactionSources } from '../database/schema';
 import { importStatement } from '../statements/import';
+import { setClassification } from '../classification';
+import { monthlyEntries } from '../monthly-summary';
 import { active, begin, complete, digest, latest, origin, type Database } from './consent';
 import { sync } from './sync';
 
@@ -100,6 +102,46 @@ test('keeps duplicate card purchases distinct across tabs, statements and repeat
   const sources = db.select().from(transactionSources).all();
   expect(sources).toHaveLength(4);
   expect(sources.filter((row) => row.transactionId === null)).toHaveLength(2);
+});
+
+test('uses late statement descriptions for rules while preserving edits through re-sync', async () => {
+  const second = {
+    ...purchase,
+    note: 'Card payment',
+    transaction_amount: { amount: '5', currency: 'EUR' },
+  };
+  client.history.mockResolvedValue([purchase, second]);
+  await sync(db, client, bank);
+  setClassification(db, 1, { category: 'Personal', kind: 'expense' });
+  const row = {
+    bookingDate: purchase.booking_date,
+    description: 'Tarjeta · Cafetería',
+    amountMinor: -300,
+    balanceMinor: 1000,
+  };
+  importStatement(db, {
+    fileHash: 'd'.repeat(64),
+    ibanHash: digest(iban),
+    start: row.bookingDate,
+    end: row.bookingDate,
+    rows: [
+      { ...row, description: 'Operar · Compra' },
+      { ...row, amountMinor: -500, balanceMinor: 500 },
+    ],
+  });
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank);
+  expect(monthlyEntries(db, '2026-03')).toMatchObject([
+    { kind: 'expense', category: 'Personal', categoryOrigin: 'manual' },
+    { kind: 'expense', category: 'Restauración', categoryOrigin: 'rule' },
+  ]);
+  setClassification(db, 2, { category: 'Trabajo', remember: true });
+  setClassification(db, 2, { category: null });
+  expect(monthlyEntries(db, '2026-03')[1]).toMatchObject({
+    category: 'Trabajo',
+    categoryOrigin: 'rule',
+  });
+  expect(db.select().from(transactionSources).all()).toHaveLength(4);
 });
 
 test('requests earlier history with explicit bounds and preserves the recent checkpoint', async () => {
