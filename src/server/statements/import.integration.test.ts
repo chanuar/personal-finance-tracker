@@ -74,6 +74,34 @@ test('overlapping periods share entries, preserve manual changes and retain both
   });
 });
 
+test('accepts PDF spacing differences without rewriting either source', () => {
+  importStatement(db, first);
+  const spaced = {
+    ...overlapping,
+    rows: [{ ...coffee, description: 'Cof fee' }, ...overlapping.rows.slice(1)],
+  };
+  expect(importStatement(db, spaced)).toMatchObject({ created: 1, matched: 2 });
+  expect(importStatement(db, spaced).duplicate).toBe(true);
+  expect(
+    db
+      .select()
+      .from(transactionSources)
+      .where(eq(transactionSources.transactionId, 2))
+      .all()
+      .map((source) => source.description),
+  ).toEqual(['Coffee', 'Cof fee']);
+});
+
+test.each([{ description: 'Coffee 2' }, { amountMinor: -301 }])(
+  'rejects changed overlapping details %o',
+  (change) => {
+    importStatement(db, first);
+    const rows = [{ ...coffee, ...change }, ...overlapping.rows.slice(1)];
+    expect(() => importStatement(db, { ...overlapping, rows })).toThrow(StatementError);
+    expect(db.select().from(statementImports).all()).toHaveLength(1);
+  },
+);
+
 test('rolls back the entire import when a previous row is missing from the overlap', () => {
   importStatement(db, first);
   const changed = {

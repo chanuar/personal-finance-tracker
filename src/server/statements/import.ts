@@ -77,7 +77,11 @@ export function importStatement(db: ReturnType<typeof openDatabase>, statement: 
         previousDay = bookingDate;
         const sourceKey = [bookingDate, ordinal, balanceMinor].join('/');
         const prior = known.get(sourceKey);
-        if (prior && (prior.amountMinor !== amountMinor || prior.description !== description))
+        if (
+          prior &&
+          (prior.amountMinor !== amountMinor ||
+            prior.description?.replace(/\s+/gu, '') !== description.replace(/\s+/gu, ''))
+        )
           conflict();
         const entry = {
           accountId,
