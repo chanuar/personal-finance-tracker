@@ -2,16 +2,19 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { Metric } from './daily';
 import { icon } from './icons';
 import type { View } from './report';
+import type { Row } from './daily';
 
 export type Detail = { entry: number } | { day: number; metric: Metric } | 'flow' | 'savings';
 
 export function Sheet({
+  active,
   children,
   close,
   back,
   tag,
   arrows,
 }: {
+  active: Detail;
   children: ReactNode;
   close: () => void;
   back?: () => void;
@@ -26,7 +29,7 @@ export function Sheet({
   }, []);
   useEffect(() => {
     ref.current!.scrollTop = 0;
-  }, [children]);
+  }, [active]);
   return (
     <dialog
       ref={ref}
@@ -64,6 +67,7 @@ export function detail(
   key: Detail,
   switchDay: (day: number, metric: Metric) => void,
   go: () => void,
+  editor: (v: View, row: Row) => ReactNode,
 ) {
   const { rows, totals: t, days, format, money, list } = v;
   const title = (label: string, value: number) => (
@@ -191,14 +195,17 @@ export function detail(
               ? 'Contrapartida'
               : r.amount < 0
                 ? 'Reembolsos'
-                : 'Compra vinculada',
+                : 'Compras vinculadas',
           )}
         {r.links.map((link, i) => {
           const content = (
             <>
               <span>
-                {link.bank}
-                <small>{fullDate(link.date)}</small>
+                {link.purchase?.name ?? link.bank}
+                <small>
+                  {link.purchase && link.bank + ' · '}
+                  {fullDate(link.date)}
+                </small>
               </span>
               {money(link.amount, true)}
             </>
@@ -225,6 +232,7 @@ export function detail(
         ) : (
           total(r.allocated ? 'Tu parte' : 'Gasto', r.spend)
         )}
+        {editor(v, r)}
       </>
     ),
   };

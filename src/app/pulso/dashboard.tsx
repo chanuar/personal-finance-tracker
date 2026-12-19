@@ -6,6 +6,7 @@ import type { Report } from '../../server/dashboard';
 import AutoSync from '../auto-sync';
 import Chart from './chart';
 import { detail, Sheet, type Detail } from './detail';
+import { readReport, useLinkEditor } from './link-editor';
 import { brand, icon } from './icons';
 import { bankColor, view } from './report';
 import { accounts, bizum, breakdown, movements, type Filters } from './views';
@@ -40,19 +41,13 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const [trail, setTrail] = useState<Detail[]>([]);
   const [hidden, hide] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const { editor, notice } = useLinkEditor(refresh, hidden, trail.at(-1));
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/api/dashboard', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(period),
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error();
-        const data = await response.json();
+        const data = await readReport(period, controller.signal);
         if (!controller.signal.aborted) {
           setReport(data);
           setTrail([]);
@@ -104,6 +99,11 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const status = (
     <>
       {sync && report !== undefined && <AutoSync onSync={refresh} />}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       {failed && (
         <p role="alert">
           No se ha podido actualizar el panel.{' '}
@@ -143,6 +143,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
       active,
       (day, metric) => setTrail([{ day, metric }]),
       () => (active === 'flow' ? go('Cuentas') : browse({ kind: 'spend' })),
+      editor,
     );
   const privacy = hidden ? 'Mostrar importes' : 'Ocultar importes';
   const metrics = [
@@ -263,8 +264,9 @@ export default function Dashboard({ sync }: { sync: boolean }) {
           </section>
         </div>
       </div>
-      {panel && (
+      {panel && active && (
         <Sheet
+          active={active}
           tag={panel.tag}
           arrows={panel.arrows}
           close={() => setTrail([])}
