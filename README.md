@@ -26,7 +26,7 @@ The dashboard opens the latest month with booked transactions, preferring EUR. S
 - **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
 - **Movimientos** filters by bank, category, type and search text. The spending and income filters show adjusted totals alongside original amounts.
 - **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
-- **Bizum** shows incoming and outgoing payments and purchases with linked reimbursements.
+- **Bizum** shows incoming and outgoing payments and shared purchases. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation. Both actions update the local totals and preserve the original bank records.
 
 The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** masks values on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
 
@@ -90,7 +90,7 @@ The importer identifies accounts by a hash of the IBAN. Reimporting the same fil
 <details>
 <summary>How monthly totals work</summary>
 
-The server classifies transactions and calculates monthly totals. Category editing and link confirmation are still server-side operations.
+The server classifies transactions and calculates monthly totals. Open a suggested Revolut top-up to confirm the matching card charge as an internal transfer. This option requires a unique match with supporting evidence. Category editing and general transfer review are still server-side operations.
 
 - `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. Saving a preference is optional and affects matching purchases across the history. Bizum identifies a payment method and never creates a merchant rule.
 - `monthlySummary` groups by booking month and currency. Cash flow uses the actual dates of receipts and payments. Savings use income minus net spending. Interest counts as income and financing payments count as spending. Investment purchases and sales affect cash flow only.
