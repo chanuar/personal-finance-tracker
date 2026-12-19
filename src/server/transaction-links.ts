@@ -73,6 +73,7 @@ export function transferSuggestions(db: Pick<Database, 'all'>) {
     join ${banks} source on source.id = a.bank_id
     join ${banks} bank on bank.id = b.bank_id
     where d.status = 'booked' and c.status = 'booked' and d.amount_minor < 0
+      and not c.bizum_confirmed and c.bank_code is not 'bizum'
       and not exists (select 1 from ${transactionLinks} where debit_id = d.id or credit_id = c.id)
     order by d.id,c.id
   `);

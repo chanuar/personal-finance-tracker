@@ -38,6 +38,20 @@ function text(value: unknown) {
   return value?.trim() || null;
 }
 
+function paymentCode(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { code, sub_code, description } = record(value);
+  if (
+    [code, sub_code, description].some(
+      (field) => typeof field === 'string' && /\bBIZUM\b/i.test(field),
+    )
+  )
+    return 'bizum';
+  if (typeof code !== 'string' || typeof sub_code !== 'string' || !code.trim() || !sub_code.trim())
+    return null;
+  return digest(JSON.stringify([code.trim(), sub_code.trim()]));
+}
+
 export function postings(rows: Record<string, unknown>[], currency: string) {
   const counts = new Map<string, number>();
   return rows.map((row) => {
@@ -67,6 +81,7 @@ export function postings(rows: Record<string, unknown>[], currency: string) {
       status: 'booked' as const,
       description,
       counterparty,
+      bankCode: debit ? null : paymentCode(row.bank_transaction_code),
       sourceKey,
     };
   });
@@ -179,18 +194,23 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
           .all();
         const known = new Map(prior.map((row) => [row.sourceKey, row]));
         const link = reconcile(tx, accountId, entries, true);
-        for (const { sourceKey, ...row } of entries) {
+        for (const { sourceKey, bankCode, ...row } of entries) {
           const previous = known.get(sourceKey);
           if (previous) {
             requireValid(
               previous.bookingDate === row.bookingDate && previous.amountMinor === row.amountMinor,
             );
+            if (bankCode && !previous.bankCode)
+              tx.update(transactionSources)
+                .set({ bankCode })
+                .where(eq(transactionSources.id, previous.id))
+                .run();
             continue;
           }
           const entry = { ...row, accountId };
           const { id: transactionId } = link(entry);
           tx.insert(transactionSources)
-            .values({ ...entry, transactionId, connectionId: id, sourceKey })
+            .values({ ...entry, transactionId, connectionId: id, sourceKey, bankCode })
             .run();
         }
       }

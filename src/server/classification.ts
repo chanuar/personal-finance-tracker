@@ -21,7 +21,9 @@ type Kind = NonNullable<Posting['kindOverride']>;
 export const postingsWithDetails = sql`(
   select t.*, coalesce((select description from ${transactionSources}
     where transaction_id = t.id and statement_id is not null
-    order by id limit 1), t.description) as details
+    order by id limit 1), t.description) as details,
+    (select bank_code from ${transactionSources} where transaction_id=t.id and bank_code is not null
+      order by id limit 1) as bank_code
   from ${transactions} t
 )`;
 
@@ -70,12 +72,12 @@ function inferKind(debit: boolean, text: string, bizum: boolean): Kind {
   return debit ? 'expense' : 'income';
 }
 
-export function classify(row: Posting) {
+export function classify(row: Posting & { bizumConfirmed?: boolean; bankCode?: string | null }) {
   const debit = row.amountMinor < 0;
   const party = normalize(row.counterparty);
   const description = normalize(row.description);
   const text = (description + ' ' + party).trim();
-  const bizum = /\bBIZUM\b/.test(text);
+  const bizum = !!row.bizumConfirmed || row.bankCode === 'bizum' || /\bBIZUM\b/.test(text);
   const kind = row.kindOverride ?? inferKind(debit, text, bizum);
   const allowed = debit ? ['expense', 'financing'] : ['income', 'refund', 'interest'];
   if (kind !== 'investment' && !allowed.includes(kind))

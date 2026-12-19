@@ -10,6 +10,7 @@ import {
   merchantRules,
   transactions,
   transactionLinks,
+  transactionSources,
 } from './database/schema';
 
 type Database = ReturnType<typeof openDatabase>;
@@ -24,11 +25,14 @@ type Entry = Pick<
   | 'kindOverride'
   | 'categoryOrigin'
   | 'categoryCleared'
+  | 'bizumConfirmed'
 > & {
   date: string;
   bank: string;
   category: string | null;
   transfer: number;
+  bankCode: string | null;
+  possibleBizum: number;
   allocated: number;
 };
 
@@ -50,7 +54,14 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
       select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty, t.note,
         t.details as description, t.booking_date as date, b.name as bank,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
-        t.category_cleared as categoryCleared,
+        t.category_cleared as categoryCleared, t.bizum_confirmed as bizumConfirmed,
+        t.bank_code as bankCode,
+        (t.account_id,t.bank_code) in (
+          select s.account_id,s.bank_code from ${transactionSources} s
+          join ${transactions} known on known.id=s.transaction_id
+          where s.bank_code is not null and s.amount_minor>0 and known.status='booked'
+            and (known.bizum_confirmed or upper(s.description) like '%BIZUM%')
+        ) as possibleBizum,
         exists (select 1 from ${transactionLinks} where kind = 'transfer'
           and (debit_id = t.id or credit_id = t.id)) as transfer,
         coalesce((select sum(amount_minor) from ${transactionLinks} where kind = 'reimbursement'
@@ -65,6 +76,7 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
       const { id, currency, amountMinor, allocated } = row;
       const { kind: inferred, bizum, merchant, suggestion } = classify(row);
       const kind = row.transfer ? ('transfer' as const) : inferred;
+      const possibleBizum = kind === 'income' && !bizum && !!row.possibleBizum;
       const flow = row.transfer ? 0 : amountMinor;
       const remaining = flow < 0 ? flow + allocated : flow - allocated;
       const manual = row.categoryCleared || row.categoryOrigin === 'manual';
@@ -78,8 +90,10 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
         amountMinor,
         allocated,
         bizum,
+        bizumConfirmed: !!row.bizumConfirmed,
+        possibleBizum,
         person:
-          bizum && row.counterparty && !/[\d@\p{Cc}]/u.test(row.counterparty)
+          (bizum || possibleBizum) && row.counterparty && !/[\d@\p{Cc}]/u.test(row.counterparty)
             ? row.counterparty.trim() || null
             : null,
         note: row.note,
