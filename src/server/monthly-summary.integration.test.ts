@@ -277,6 +277,26 @@ test('learns normalized merchant preferences only when requested and never repla
   expect(categories()).toEqual(['Personal', 'Restauración', 'Restauración', 'Restauración', null]);
 });
 
+test('merchant history skips internal transfers and fully refunded purchases', () => {
+  const purchase = { ...entry, amountMinor: -100, description: 'Café Norte' };
+  db.insert(transactions)
+    .values([
+      purchase,
+      purchase,
+      purchase,
+      { ...entry, accountId: 2, amountMinor: 100 },
+      { ...entry, amountMinor: 100, description: 'Bizum' },
+    ])
+    .run();
+  linkTransactions(db, [
+    { kind: 'transfer', debitId: 2, creditId: 4, amountMinor: 100 },
+    { kind: 'reimbursement', debitId: 3, creditId: 5, amountMinor: 100 },
+  ]);
+  const rows = dashboard(db)!.rows.reverse();
+  expect(rows[0]?.sameMerchant).toBe(0);
+  expect(rows.slice(1).every((row) => !row.editable)).toBe(true);
+});
+
 test('keeps new merchant choices separate from history and protects manual decisions', () => {
   const purchase = { ...entry, amountMinor: -100, description: 'Tarjeta Café Norte' };
   db.insert(transactions)
@@ -297,12 +317,7 @@ test('keeps new merchant choices separate from history and protects manual decis
       .rows.reverse()
       .map((r) => r.ref);
   const categories = () => monthlyEntries(db, '2026-12').map((e) => e.category);
-  const base = {
-    action: 'classify',
-    month: '2026-12',
-    entries: [refs()[1]!],
-    category: null,
-  } as const;
+  const base = { action: 'classify', month: '2026-12', category: null } as const;
   expect(editCategories(db, { ...base, entries: [refs()[1]!] })).toBe(true);
   expect(report().rows.at(-2)).toMatchObject({ pending: true, categoryOrigin: 'manual' });
   const edit = {

@@ -115,8 +115,8 @@ export function merchantHistory(tx: Pick<Database, 'all'>) {
     from ${postingsWithDetails} p
     where status='booked' and amount_minor<0 and not category_cleared
       and category_origin is not 'manual'
-      and not exists (select 1 from ${transactionLinks} where kind='transfer'
-        and debit_id=p.id)
+      and not exists (select 1 from ${transactionLinks} where debit_id=p.id
+        group by debit_id having sum(amount_minor) >= -p.amount_minor)
   `);
   const history = new Map<string, number[]>();
   for (const row of rows) {
