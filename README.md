@@ -17,7 +17,18 @@ npm ci
 npm run dev
 ```
 
-Open **[the local setup page](http://127.0.0.1:3000)**. It checks the files on your computer without contacting your bank.
+Open **[the local app](http://127.0.0.1:3000)**. Before the database is ready, the setup page checks local files without contacting your bank. Run `npm run db:migrate` to initialize the tables or apply reviewed migrations.
+
+### Pulso
+
+The dashboard opens the latest month with booked transactions, preferring EUR. Switch currencies to see separate totals. Month navigation skips months without activity in the selected currency.
+
+- **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
+- **Movimientos** filters by bank, category, type and search text. The spending and income filters show adjusted totals alongside original amounts.
+- **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
+- **Bizum** shows incoming and outgoing payments and purchases with linked reimbursements.
+
+The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** masks values on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
 
 <details>
 <summary>Local storage and configuration</summary>
@@ -50,7 +61,7 @@ npm run build
 npm run bank
 ```
 
-Open [the HTTPS app](https://localhost:3000) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
+Open [bank settings](https://localhost:3000/?settings=1) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
 
 While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
 
@@ -79,7 +90,7 @@ The importer identifies accounts by a hash of the IBAN. Reimporting the same fil
 <details>
 <summary>How monthly totals work</summary>
 
-The reporting logic runs on the server. Dashboard controls are still pending. Run `npm run db:migrate` before using this version with an existing database.
+The server classifies transactions and calculates monthly totals. Category editing and link confirmation are still server-side operations.
 
 - `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. Saving a preference is optional and affects matching purchases across the history. Bizum identifies a payment method and never creates a merchant rule.
 - `monthlySummary` groups by booking month and currency. Cash flow uses the actual dates of receipts and payments. Savings use income minus net spending. Interest counts as income and financing payments count as spending. Investment purchases and sales affect cash flow only.
