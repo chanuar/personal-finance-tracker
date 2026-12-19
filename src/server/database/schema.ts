@@ -185,6 +185,7 @@ export const transactions = sqliteTable(
     }),
     categoryOrigin: text('category_origin', { enum: ['manual', 'rule'] }),
     categoryCleared: integer('category_cleared', { mode: 'boolean' }).notNull().default(false),
+    bizumConfirmed: integer('bizum_confirmed', { mode: 'boolean' }).notNull().default(false),
     note: text(),
   },
   (t) => [
@@ -212,6 +213,7 @@ export const transactionSources = sqliteTable(
     connectionId: integer('connection_id'),
     statementId: integer('statement_id'),
     sourceKey: text('source_key').notNull(),
+    bankCode: text('bank_code'),
   },
   (t) => [
     ...postingChecks(t),

@@ -50,6 +50,13 @@
       "when": 1797704491854,
       "tag": "0006_category_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797705386638,
+      "tag": "0007_confirmed_bizum",
+      "breakpoints": true
     }
   ]
 }

@@ -80,6 +80,7 @@ test('upgrades a populated pre-classification database twice without losing edit
       categoryId: 1,
       categoryOrigin: 'manual',
       categoryCleared: false,
+      bizumConfirmed: false,
       kindOverride: null,
     });
     expect(existing.select().from(transactionLinks).all()).toHaveLength(1);

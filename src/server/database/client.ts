@@ -10,6 +10,6 @@ export function openDatabase(path: string) {
 
 export function hasFinancialSchema(db: ReturnType<typeof openDatabase>) {
   return !!db.$client
-    .prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name = 'category_cleared'")
+    .prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name = 'bizum_confirmed'")
     .get();
 }
