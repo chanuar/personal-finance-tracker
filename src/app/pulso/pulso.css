@@ -926,6 +926,88 @@
     width: auto;
     cursor: pointer;
   }
+  @supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    select {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      white-space: nowrap;
+      transition: border-color 150ms;
+    }
+    select:hover {
+      border-color: #565960;
+    }
+    select:open {
+      border-color: var(--hi);
+    }
+    select::picker-icon {
+      content: '';
+      flex: none;
+      width: 7px;
+      height: 7px;
+      margin: 0 4px 3px 1px;
+      border-right: 1.6px solid currentColor;
+      border-bottom: 1.6px solid currentColor;
+      color: var(--dim);
+      transform: rotate(45deg);
+    }
+    select:open::picker-icon {
+      color: var(--hi);
+      transform: translateY(3px) rotate(225deg);
+    }
+    select::picker(select) {
+      background: #1b1c20;
+      color: var(--fg);
+      font: 14px/1.35 var(--sans);
+      padding: 5px;
+      margin-block: 6px;
+      border: 1px solid #393b42;
+      border-radius: 12px;
+      box-shadow: 0 14px 36px #0006;
+      min-width: max(anchor-size(width), 116px);
+      max-width: calc(100vw - 24px);
+      max-height: min(350px, 48dvh);
+      scrollbar-width: thin;
+      scrollbar-color: #55565d transparent;
+      overscroll-behavior: contain;
+    }
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 12px;
+      min-height: 38px;
+      border-radius: 7px;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    option::checkmark {
+      order: 1;
+      margin-left: auto;
+      content: '✓';
+    }
+    option:is(:hover, :focus-visible) {
+      background: #2b2d32;
+      outline: none;
+    }
+    option:checked {
+      background: #293022;
+      color: var(--hi);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      select::picker-icon {
+        transition: transform 160ms var(--ease);
+      }
+      select:open::picker(select) {
+        animation: open-picker 160ms var(--ease);
+      }
+    }
+  }
   .filterbar .textlink {
     padding: 0 6px;
   }
@@ -1099,6 +1181,33 @@
     justify-content: space-between;
     gap: 14px;
     margin: 36px 0 12px;
+  }
+  .activity {
+    flex-wrap: wrap;
+  }
+  .activity .search {
+    max-width: 360px;
+  }
+  .entry small,
+  .row .origin {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row .origin {
+    margin-top: 4px;
+  }
+  .personal-note {
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  dialog p.personal-note {
+    margin-top: 14px;
+  }
+  .mini > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .notes {
     margin-top: 22px;
@@ -1308,6 +1417,31 @@
       color: var(--hi);
       font-weight: 550;
       padding: 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    summary::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 0 1.6px 1.6px 0;
+      transform: rotate(-45deg);
+    }
+    details[open] > summary::before {
+      transform: rotate(45deg) translateY(-2px);
+    }
+    .link-editor {
+      margin-top: 0;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      summary::before {
+        transition: transform 160ms var(--ease);
+      }
+      details[open] > form {
+        animation: open-picker 160ms var(--ease);
+      }
     }
     label,
     form {
@@ -1697,7 +1831,7 @@
       white-space: nowrap;
     }
     .tools select {
-      display: block;
+      width: fit-content;
     }
     header {
       overflow-y: auto;
@@ -1772,5 +1906,22 @@
     .meta {
       flex-wrap: wrap;
     }
+    .activity .search {
+      max-width: none;
+    }
+    select {
+      gap: 4px;
+    }
+  }
+}
+
+@keyframes open-picker {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
