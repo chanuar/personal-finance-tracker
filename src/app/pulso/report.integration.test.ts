@@ -58,6 +58,12 @@ test('shows local history and the last successful sync across consent renewals',
     expect(html).toContain('Permiso hasta el');
     expect(html).toContain('Permiso caducado');
     expect(html).toContain('Acceso cerrado');
+    expect(html).toContain('Entradas </span>5,00');
+    const hidden = renderToStaticMarkup(accountsView(view(data, true, vi.fn()), vi.fn()));
+    for (const label of ['Entradas', 'Salidas', 'Flujo neto']) {
+      expect(hidden).toContain(label + ' </span>••••');
+    }
+    expect(hidden).not.toContain('5,00');
   } finally {
     db.$client.close();
   }

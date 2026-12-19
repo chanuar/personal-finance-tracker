@@ -313,9 +313,16 @@ export function accounts(v: View, browse: Browse) {
               <i style={{ flex: plus, background: 'var(--hi)' }} />
               <i style={{ flex: minus }} />
             </span>
-            <span className="money">{format(plus)}</span>
-            <span className="money">{format(-minus)}</span>
+            <span className="money">
+              <span className="sr-only">Entradas </span>
+              {format(plus)}
+            </span>
+            <span className="money">
+              <span className="sr-only">Salidas </span>
+              {format(-minus)}
+            </span>
             <span className={'money' + (plus >= minus ? ' positive' : '')}>
+              <span className="sr-only">Flujo neto </span>
               {format(plus - minus, true)}
             </span>
             {icon('next', 16)}
