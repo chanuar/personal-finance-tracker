@@ -150,7 +150,7 @@ test('limits the dashboard to booked rows in one currency and strips private ref
   expect(report.rows).toHaveLength(2);
   expect(report.rows).toMatchObject([
     { name: 'Bizum recibido', income: 700 },
-    { name: 'CAFE', spend: 1000, variable: 0 },
+    { name: 'Cafe', spend: 1000, variable: 0 },
   ]);
   expect(JSON.stringify(report)).not.toMatch(/12345678|private memo|Checking|accountId|"id"/i);
   expect(dashboard(db, undefined, 'USD')?.totals.cashFlowMinor).toBe(400);

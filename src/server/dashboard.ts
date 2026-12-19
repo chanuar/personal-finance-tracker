@@ -25,7 +25,12 @@ function title(entry: Entry) {
     .replace(/\b[A-Z]{2}\s*\d{2}(?:\s*[A-Z0-9]){11,30}\b/g, '')
     .replace(/(?:\d\s*){4,}/g, '')
     .trim();
-  return merchant.slice(0, 70) || entry.category || labels[entry.kind];
+  if (merchant)
+    return merchant
+      .slice(0, 70)
+      .toLowerCase()
+      .replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+  return entry.category || labels[entry.kind];
 }
 
 export function dashboard(db: Database, requestedMonth?: string, requestedCurrency?: string) {

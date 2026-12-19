@@ -1,0 +1,55 @@
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+import { dashboard } from '../../server/dashboard';
+import { openDatabase } from '../../server/database/client';
+import { accounts, banks, transactions, transactionLinks } from '../../server/database/schema';
+import { view } from './report';
+import { movements, bizum } from './views';
+
+vi.mock('server-only', () => ({}));
+
+test('reconciles daily values, filtered totals and shared purchases without changing original charges', () => {
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts).values({ currency: 'EUR', name: 'Test Account', bankId: 1 }).run();
+    const entry = {
+      accountId: 1,
+      currency: 'EUR',
+      status: 'booked',
+      bookingDate: '2024-02-29',
+    } as const;
+    db.insert(transactions)
+      .values([
+        { ...entry, id: 1, amountMinor: -6800, description: 'Cafe' },
+        { ...entry, id: 2, amountMinor: 3400, description: 'Bizum' },
+        { ...entry, id: 3, amountMinor: 800, description: 'Bizum' },
+        { ...entry, id: 4, amountMinor: -5000, kindOverride: 'investment' },
+      ])
+      .run();
+    db.insert(transactionLinks)
+      .values({ kind: 'reimbursement', debitId: 1, creditId: 2, amountMinor: 3400 })
+      .run();
+    const data = dashboard(db)!;
+    const visible = view(data, false, vi.fn());
+    expect(visible.days[28]).toEqual({ variable: 3400, spend: 3400, flow: -7600 });
+    expect(visible.groups).toEqual([{ name: 'Restauración', amount: 3400 }]);
+    const purchases = renderToStaticMarkup(
+      movements(visible, { kind: 'spend', query: 'café' }, vi.fn()),
+    );
+    expect(purchases).toContain('1 movimiento');
+    expect(purchases).toContain('34,00');
+    expect(purchases).toContain('-68,00');
+    const receipts = renderToStaticMarkup(movements(visible, { kind: 'income' }, vi.fn()));
+    expect(receipts).toContain('1 movimiento');
+    expect(receipts).toContain('8,00');
+    expect(renderToStaticMarkup(bizum(visible))).toContain('34,00');
+    const masked = view(data, true, vi.fn());
+    expect(renderToStaticMarkup(bizum(masked))).not.toContain('€');
+    expect(renderToStaticMarkup(movements(masked, {}, vi.fn()))).not.toContain('€');
+  } finally {
+    db.$client.close();
+  }
+});
