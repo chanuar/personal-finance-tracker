@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull, min, max, count } from 'drizzle-orm';
 import { bankNames } from '../server/banking/client';
 import { active, latest } from '../server/banking/consent';
-import { openDatabase } from '../server/database/client';
+import { hasFinancialSchema, openDatabase } from '../server/database/client';
 import { accounts, transactionSources } from '../server/database/schema';
 import { storagePaths } from '../server/storage';
 import AutoSync from './auto-sync';
@@ -9,6 +9,7 @@ import AutoSync from './auto-sync';
 function readBanks() {
   const db = openDatabase(storagePaths().database);
   try {
+    if (!hasFinancialSchema(db)) throw new Error('Pending migration');
     return bankNames.map((bank) => {
       const connection = latest(db, bank);
       const linked = active(connection);

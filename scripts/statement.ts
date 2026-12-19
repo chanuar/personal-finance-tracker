@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { openDatabase } from '../src/server/database/client.ts';
+import { hasFinancialSchema, openDatabase } from '../src/server/database/client.ts';
 import { storagePaths } from '../src/server/storage.ts';
 import { readStatement } from '../src/server/statements/pdf.ts';
 import { importStatement } from '../src/server/statements/import.ts';
@@ -32,12 +32,7 @@ async function main() {
   if (!existsSync(database)) throw new StatementError(missing);
   const db = openDatabase(database);
   try {
-    if (
-      !db.$client
-        .prepare("SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'provider_hash'")
-        .get()
-    )
-      throw new StatementError(missing);
+    if (!hasFinancialSchema(db)) throw new StatementError(missing);
     const result = importStatement(db, statement);
     if (result.duplicate) console.log('Este extracto ya estaba importado.');
     else console.log('Nuevos:', result.created, 'Ya registrados:', result.matched);

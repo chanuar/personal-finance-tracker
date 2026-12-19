@@ -119,6 +119,13 @@ export const categories = sqliteTable('categories', {
   name: text().notNull().unique(),
 });
 
+export const merchantRules = sqliteTable('merchant_rules', {
+  merchant: text().primaryKey(),
+  categoryId: integer('category_id')
+    .notNull()
+    .references(() => categories.id),
+});
+
 export const statementImports = sqliteTable(
   'statement_imports',
   {
@@ -171,6 +178,9 @@ export const transactions = sqliteTable(
     id: integer().primaryKey(),
     ...postingFields(),
     categoryId: integer('category_id').references(() => categories.id),
+    kindOverride: text('kind_override', {
+      enum: ['expense', 'income', 'investment', 'financing', 'refund', 'interest'],
+    }),
     categoryOrigin: text('category_origin', { enum: ['manual', 'rule'] }),
     note: text(),
   },

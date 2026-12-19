@@ -9,6 +9,7 @@ import {
   transactionSources,
 } from '../database/schema';
 import { reconcile } from '../database/reconcile';
+import { hasFinancialSchema } from '../database/client';
 import { record, requireValid, type BankingClient } from './client';
 import { active, closeLocal, digest, latest, type Database } from './consent';
 
@@ -113,6 +114,7 @@ async function download(
 }
 
 export async function sync(db: Database, client: BankingClient, bank: string, older = false) {
+  requireValid(hasFinancialSchema(db));
   const connection = latest(db, bank);
   if (!connection?.sessionId || !active(connection)) return false;
   const { id, sessionId, syncedAt } = connection;

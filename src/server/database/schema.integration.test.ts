@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { openDatabase } from './client';
+import { hasFinancialSchema, openDatabase } from './client';
 import {
   accounts,
   banks,
@@ -52,16 +52,39 @@ beforeEach(() => {
 
 afterEach(() => db.$client.close());
 
-test('migrates an existing file without losing data and can run twice', () => {
+test('upgrades a populated pre-classification database twice without losing edits or link guards', () => {
   const directory = mkdtempSync(join(tmpdir(), 'finance-migration-'));
   const existing = openDatabase(join(directory, 'existing.sqlite'));
   try {
-    existing.$client.exec("CREATE TABLE marker (value TEXT); INSERT INTO marker VALUES ('keep')");
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    journal.entries = journal.entries.slice(0, 4);
+    mkdirSync(join(directory, 'meta'));
+    writeFileSync(join(directory, 'meta', '_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries)
+      copyFileSync('drizzle/' + tag + '.sql', join(directory, tag + '.sql'));
+    migrate(existing, { migrationsFolder: directory });
+    expect(hasFinancialSchema(existing)).toBe(false);
+    existing.$client.exec(`
+      INSERT INTO banks (id,country,name) VALUES (1,'ES','Test');
+      INSERT INTO accounts (id,bank_id,name,currency) VALUES (1,1,'Card','EUR');
+      INSERT INTO categories (id,name) VALUES (1,'Meal');
+      INSERT INTO transactions (id,account_id,currency,amount_minor,booking_date,status,category_id,category_origin)
+        VALUES (1,1,'EUR',-200,'2026-03-01','booked',1,'manual'),
+               (2,1,'EUR',100,'2026-03-02','booked',NULL,NULL);
+      INSERT INTO transaction_links (debit_id,credit_id,amount_minor,kind) VALUES (1,2,100,'reimbursement');
+    `);
     migrate(existing, migrations);
-    existing.insert(banks).values({ country: 'ES', name: 'Bank A' }).run();
     migrate(existing, migrations);
-    expect(existing.$client.prepare('SELECT value FROM marker').get()).toEqual({ value: 'keep' });
-    expect(existing.select().from(banks).all()).toHaveLength(1);
+    expect(hasFinancialSchema(existing)).toBe(true);
+    expect(existing.select().from(transactions).where(eq(transactions.id, 1)).get()).toMatchObject({
+      categoryId: 1,
+      categoryOrigin: 'manual',
+      kindOverride: null,
+    });
+    expect(existing.select().from(transactionLinks).all()).toHaveLength(1);
+    expect(() => existing.update(transactions).set({ status: 'cancelled' }).run()).toThrow(
+      /unlink/i,
+    );
     expect(existing.$client.pragma('foreign_key_check')).toEqual([]);
     expect(existing.$client.pragma('integrity_check', { simple: true })).toBe('ok');
   } finally {
