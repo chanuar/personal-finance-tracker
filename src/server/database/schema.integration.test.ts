@@ -79,6 +79,7 @@ test('upgrades a populated pre-classification database twice without losing edit
     expect(existing.select().from(transactions).where(eq(transactions.id, 1)).get()).toMatchObject({
       categoryId: 1,
       categoryOrigin: 'manual',
+      categoryCleared: false,
       kindOverride: null,
     });
     expect(existing.select().from(transactionLinks).all()).toHaveLength(1);

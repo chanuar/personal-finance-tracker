@@ -43,6 +43,13 @@
       "when": 1797703383967,
       "tag": "0005_transaction_link_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797704491854,
+      "tag": "0006_category_preferences",
+      "breakpoints": true
     }
   ]
 }

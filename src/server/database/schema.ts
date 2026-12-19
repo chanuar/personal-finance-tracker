@@ -117,10 +117,12 @@ export const balances = sqliteTable(
 export const categories = sqliteTable('categories', {
   id: integer().primaryKey(),
   name: text().notNull().unique(),
+  color: text(),
 });
 
 export const merchantRules = sqliteTable('merchant_rules', {
   merchant: text().primaryKey(),
+  afterId: integer('after_id').notNull().default(0),
   categoryId: integer('category_id')
     .notNull()
     .references(() => categories.id),
@@ -182,6 +184,7 @@ export const transactions = sqliteTable(
       enum: ['expense', 'income', 'investment', 'financing', 'refund', 'interest'],
     }),
     categoryOrigin: text('category_origin', { enum: ['manual', 'rule'] }),
+    categoryCleared: integer('category_cleared', { mode: 'boolean' }).notNull().default(false),
     note: text(),
   },
   (t) => [
