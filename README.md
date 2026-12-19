@@ -24,11 +24,13 @@ Open **[the local app](http://127.0.0.1:3000)**. Before the database is ready, t
 The dashboard opens the latest month with booked transactions, preferring EUR. Switch currencies to see separate totals. Month navigation skips months without activity in the selected currency.
 
 - **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
-- **Movimientos** filters by bank, category, type and search text. The spending and income filters show adjusted totals alongside original amounts.
+- **Movimientos** filters by bank, category, type and search text. Search includes Bizum contacts and personal descriptions. The spending and income filters show adjusted totals alongside original amounts.
 - **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
-- **Bizum** shows incoming and outgoing payments and shared purchases. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation. Both actions update the local totals and preserve the original bank records.
+- **Bizum** shows incoming and outgoing payments and shared purchases. Search by sender or recipient when the bank provides a name. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation and its description. Both actions preserve the original bank records.
 
-The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** masks values on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
+Open a transaction and choose **Añadir descripción** to add a personal label. Each link has its own description, editable from either side. Clear the field and save to remove it. Descriptions stay in local SQLite and do not affect classification or totals.
+
+The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** clears the search and hides amounts, Bizum names and personal descriptions on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
 
 <details>
 <summary>Local storage and configuration</summary>
