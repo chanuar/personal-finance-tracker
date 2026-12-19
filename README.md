@@ -77,6 +77,18 @@ The importer identifies accounts by a hash of the IBAN. Reimporting the same fil
 </details>
 
 <details>
+<summary>How monthly totals work</summary>
+
+The reporting logic runs on the server. Dashboard controls are still pending. Run `npm run db:migrate` before using this version with an existing database.
+
+- `monthlyEntries` classifies booked transactions when read. A matched statement can supply a merchant missing from the bank feed. Manual edits take priority over saved merchant preferences and built-in rules. Saving a preference is optional and affects matching purchases across the history. Bizum identifies a payment method and never creates a merchant rule.
+- `monthlySummary` groups by booking month and currency. Cash flow uses the actual dates of receipts and payments. Savings use income minus net spending. Interest counts as income and financing payments count as spending. Investment purchases and sales affect cash flow only.
+- An unlinked Bizum receipt counts as an inflow and income. A confirmed reimbursement reduces the original purchase and removes the allocated portion from income, even across months. An identifiable unlinked refund reduces spending when received. A later link moves that adjustment to the purchase month.
+- Transfer suggestions require opposite amounts, the same currency, different accounts, booking dates within five days and supporting evidence. Only a confirmed link excludes both sides from cash flow and savings.
+
+</details>
+
+<details>
 <summary>Database and development checks</summary>
 
 Run `npm run db:migrate` to initialize the financial tables or apply reviewed migrations. Opening the setup page only checks SQLite. For schema changes, edit `src/server/database/schema.ts`, run `npm run db:generate` and review the SQL and snapshots in `drizzle/`. Test migrations on a disposable database first.
