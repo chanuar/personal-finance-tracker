@@ -394,13 +394,57 @@ test('suggests cross-month top-ups, flags repeated amounts and excludes only con
     { debitId: 4, creditId: 2, reason: 'top-up', ambiguous: true },
   ]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
-  expect(dashboard(db, '2027-01')!.rows.every((r) => !r.topUp)).toBe(true);
+  expect(dashboard(db, '2027-01')!.rows.every((r) => !r.transfer)).toBe(true);
   linkTransactions(db, [{ debitId: 1, creditId: 2, amountMinor: 2500, kind: 'transfer' }]);
   expect(transferSuggestions(db)).toEqual([]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5000);
   expect(monthlySummary(db, '2027-01')[0]?.incomeMinor).toBe(5000);
   expect(unlinkTransactions(db, 1, 2)).toBe(1);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
+});
+
+test('confirms a transfer from either bank and restores both entries when unlinked', () => {
+  db.insert(banks).values({ id: 2, country: 'ES', name: 'Other' }).run();
+  db.insert(accounts).values({ id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' }).run();
+  const common = { ...entry, description: 'Transferencia', counterparty: 'Example Owner' };
+  db.insert(transactions)
+    .values([
+      { ...common, amountMinor: -850, note: 'Personal note' },
+      { ...common, amountMinor: 850, accountId: 4 },
+    ])
+    .run();
+  const before = dashboard(db)!;
+  const credit = before.rows[0]!,
+    debit = before.rows[1]!;
+  expect(credit.transfer).toMatchObject({ bank: debit.bank, ref: debit.ref });
+  expect(debit.transfer).toMatchObject({ bank: credit.bank, ref: credit.ref });
+  const edit = {
+    month: before.month,
+    purchaseMonth: before.month,
+    credit: credit.ref,
+    debit: debit.ref,
+    amount: 850,
+    action: 'transfer',
+    note: 'Shared note',
+  } as const;
+  expect(editLink(db, edit)).toBe(true);
+  const linked = dashboard(db)!;
+  expect(linked.totals).toMatchObject({
+    incomeMinor: 0,
+    expensesMinor: 0,
+    cashFlowMinor: 0,
+    savingsMinor: 0,
+  });
+  const first = linked.rows[0]!,
+    second = linked.rows[1]!;
+  expect(first.links[0]?.otherRef).toBe(second.ref);
+  expect(second.links[0]?.otherRef).toBe(first.ref);
+  const undo = { ...edit, action: 'unlink' as const, credit: first.ref, debit: second.ref };
+  expect(editLink(db, { ...undo, note: '' })).toBe(false);
+  expect(editLink(db, { ...undo, amount: 849 })).toBe(false);
+  expect(editLink(db, undo)).toBe(true);
+  expect(editLink(db, undo)).toBe(false);
+  expect(dashboard(db)).toEqual(before);
 });
 
 test('only confirms a top-up against its unique card debit, even across months', () => {
@@ -420,12 +464,12 @@ test('only confirms a top-up against its unique card debit, even across months',
     ])
     .run();
   const credit = dashboard(db)!.rows[0]!;
-  expect(credit.topUp?.bank).toBe('Test');
+  expect(credit.transfer?.bank).toBe('Test');
   const edit = {
-    action: 'top-up',
+    action: 'transfer',
     month: '2027-01',
     purchaseMonth: '2026-12',
-    debit: credit.topUp!.ref,
+    debit: credit.transfer!.ref,
     credit: credit.ref,
     amount: 1234,
   } as const;
@@ -435,6 +479,16 @@ test('only confirms a top-up against its unique card debit, even across months',
   expect(editLink(db, edit)).toBe(false);
   expect(dashboard(db)!.totals.incomeMinor).toBe(0);
   expect(dashboard(db, '2026-12')!.totals.expensesMinor).toBe(1234);
+  const source = dashboard(db, '2026-12')!.rows.find((r) => r.kind === 'transfer')!;
+  expect(
+    editLink(db, {
+      ...edit,
+      action: 'unlink',
+      debit: source.ref,
+      credit: source.links[0]!.otherRef!,
+    }),
+  ).toBe(true);
+  expect(dashboard(db)!.totals.incomeMinor).toBe(1234);
 });
 
 test('requires further evidence than amounts and returns no account details', () => {

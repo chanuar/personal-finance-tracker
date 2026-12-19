@@ -40,8 +40,8 @@ function categoryOptions(tx: Pick<Database, 'select'>) {
       .map((name) => ({ name, color: null })),
   ].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
-const topUps = (db: Pick<Database, 'all'>) =>
-  transferSuggestions(db).filter((p) => p.reason === 'top-up' && !p.ambiguous);
+const uniqueTransfers = (db: Pick<Database, 'all'>) =>
+  transferSuggestions(db).filter((p) => !p.ambiguous);
 
 const labels = {
   transfer: 'Traspaso propio',
@@ -120,14 +120,26 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
       const other = related(target, date);
       return { ref: reference(other), name: title(other), bank: other.bank, date: other.date };
     }
-    const suggestions = new Map<number, ReturnType<typeof purchase>>();
-    if (entries.some((e) => e.bank === 'Revolut' && e.income > 0)) {
-      for (const { creditId, debitId } of topUps(tx)) {
-        if (!positions.has(creditId)) continue;
-        const other = tx.get<{ date: string }>(
-          sql`select booking_date as date from ${transactions} where id=${debitId}`,
+    const suggestions = new Map<
+      number,
+      { ref: string; bank: string; date: string; topUp: boolean }
+    >();
+    for (const { creditId, debitId, reason } of uniqueTransfers(tx)) {
+      for (const [source, target] of [
+        [creditId, debitId],
+        [debitId, creditId],
+      ] as const) {
+        if (!positions.has(source)) continue;
+        const { date } = tx.get<{ date: string }>(
+          sql`select booking_date as date from ${transactions} where id=${target}`,
         )!;
-        suggestions.set(creditId, purchase(debitId, other.date));
+        const other = related(target, date);
+        suggestions.set(source, {
+          ref: reference(other),
+          bank: other.bank,
+          date,
+          topUp: reason === 'top-up',
+        });
       }
     }
     const matches = merchantHistory(tx);
@@ -139,12 +151,13 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
         ref: reference(entry),
         person: entry.person,
         note: entry.note,
-        topUp: suggestions.get(entry.id),
-        name: suggestions.has(entry.id)
-          ? 'Recarga de Revolut'
-          : entry.bizum && entry.amountMinor > 0 && entry.allocated > 0
-            ? 'Bizum · Reembolso'
-            : title(entry),
+        transfer: suggestions.get(entry.id),
+        name:
+          amountMinor > 0 && suggestions.get(entry.id)?.topUp
+            ? 'Recarga de Revolut'
+            : entry.bizum && entry.amountMinor > 0 && entry.allocated > 0
+              ? 'Bizum · Reembolso'
+              : title(entry),
         amount: amountMinor,
         bank,
         date,
@@ -176,6 +189,7 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
           .filter((l) => l.source === entry.id)
           .map(({ target, bank, date, amount, ref, note }) => ({
             ref,
+            otherRef: kind === 'transfer' ? reference(related(target, date)) : undefined,
             note,
             person: amount > 0 && kind !== 'transfer' ? related(target, date).person : null,
             purchase: entry.bizum && amount < 0 ? purchase(target, date) : undefined,
@@ -323,7 +337,7 @@ export function editDescriptions(db: Database, edit: DescriptionEdit) {
 
 export type LinkEdit = {
   note?: string;
-  action: 'reimburse' | 'unlink' | 'top-up';
+  action: 'reimburse' | 'unlink' | 'transfer';
   month: string;
   credit: string;
   purchaseMonth: string;
@@ -343,7 +357,6 @@ export function editLink(db: Database, edit: LinkEdit) {
       !credit ||
       !debit ||
       credit.currency !== debit.currency ||
-      credit.kind !== 'income' ||
       credit.amountMinor <= 0 ||
       debit.amountMinor >= 0 ||
       !Number.isSafeInteger(amountMinor) ||
@@ -352,23 +365,24 @@ export function editLink(db: Database, edit: LinkEdit) {
       return false;
     const debitId = debit.id,
       creditId = credit.id;
-    if (edit.action === 'top-up') {
+    if (edit.action === 'transfer') {
       if (
         amountMinor !== credit.amountMinor ||
-        !topUps(tx).some((p) => p.debitId === debitId && p.creditId === creditId)
+        !uniqueTransfers(tx).some((p) => p.debitId === debitId && p.creditId === creditId)
       )
         return false;
       linkTransactions(tx, [{ debitId, creditId, amountMinor, kind: 'transfer' }]);
       if (edit.note?.trim()) saveLinkNote(tx, debitId, creditId, edit.note.trim());
       return true;
     }
-    if (!credit.bizum) return false;
+    const transfer = credit.kind === 'transfer' && debit.kind === 'transfer';
+    if (!transfer && (credit.kind !== 'income' || !credit.bizum)) return false;
     const existing = tx.get<{
       amount: number;
       note: string | null;
     }>(sql`select amount_minor as amount,n.note from ${transactionLinks}
       left join ${transactionLinkNotes} n using(debit_id,credit_id)
-      where debit_id=${debitId} and credit_id=${creditId} and kind='reimbursement'`);
+      where debit_id=${debitId} and credit_id=${creditId} and kind=${transfer ? 'transfer' : 'reimbursement'}`);
     if (edit.action === 'unlink')
       return (
         existing?.amount === amountMinor &&
@@ -377,6 +391,7 @@ export function editLink(db: Database, edit: LinkEdit) {
       );
     if (
       edit.action !== 'reimburse' ||
+      transfer ||
       existing ||
       debit.kind !== 'expense' ||
       amountMinor > debit.spend ||
