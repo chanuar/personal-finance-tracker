@@ -1,0 +1,1276 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "0af4cf93-97a3-4fc6-ac1e-1c30fd1ae8bf",
+  "prevId": "b2c93cd1-a2ca-4922-b7aa-25b430716fb7",
+  "tables": {
+    "account_connections": {
+      "name": "account_connections",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_id": {
+          "name": "bank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_connections_connection_id_provider_account_id_unique": {
+          "name": "account_connections_connection_id_provider_account_id_unique",
+          "columns": [
+            "connection_id",
+            "provider_account_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "account_connections_account_id_bank_id_accounts_id_bank_id_fk": {
+          "name": "account_connections_account_id_bank_id_accounts_id_bank_id_fk",
+          "tableFrom": "account_connections",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id",
+            "bank_id"
+          ],
+          "columnsTo": [
+            "id",
+            "bank_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "account_connections_connection_id_bank_id_connections_id_bank_id_fk": {
+          "name": "account_connections_connection_id_bank_id_connections_id_bank_id_fk",
+          "tableFrom": "account_connections",
+          "tableTo": "connections",
+          "columnsFrom": [
+            "connection_id",
+            "bank_id"
+          ],
+          "columnsTo": [
+            "id",
+            "bank_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "account_connections_account_id_connection_id_pk": {
+          "columns": [
+            "account_id",
+            "connection_id"
+          ],
+          "name": "account_connections_account_id_connection_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "accounts": {
+      "name": "accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_id": {
+          "name": "bank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iban_hash": {
+          "name": "iban_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "provider_hash": {
+          "name": "provider_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "accounts_id_bank_id_unique": {
+          "name": "accounts_id_bank_id_unique",
+          "columns": [
+            "id",
+            "bank_id"
+          ],
+          "isUnique": true
+        },
+        "accounts_id_currency_unique": {
+          "name": "accounts_id_currency_unique",
+          "columns": [
+            "id",
+            "currency"
+          ],
+          "isUnique": true
+        },
+        "accounts_bank_id_currency_iban_hash_unique": {
+          "name": "accounts_bank_id_currency_iban_hash_unique",
+          "columns": [
+            "bank_id",
+            "currency",
+            "iban_hash"
+          ],
+          "isUnique": true
+        },
+        "accounts_bank_id_currency_provider_hash_unique": {
+          "name": "accounts_bank_id_currency_provider_hash_unique",
+          "columns": [
+            "bank_id",
+            "currency",
+            "provider_hash"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "accounts_bank_id_banks_id_fk": {
+          "name": "accounts_bank_id_banks_id_fk",
+          "tableFrom": "accounts",
+          "tableTo": "banks",
+          "columnsFrom": [
+            "bank_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "account_currency": {
+          "name": "account_currency",
+          "value": "\"accounts\".\"currency\" glob '[A-Z][A-Z][A-Z]'"
+        }
+      }
+    },
+    "balances": {
+      "name": "balances",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "captured_at": {
+          "name": "captured_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "balances_account_id_currency_accounts_id_currency_fk": {
+          "name": "balances_account_id_currency_accounts_id_currency_fk",
+          "tableFrom": "balances",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id",
+            "currency"
+          ],
+          "columnsTo": [
+            "id",
+            "currency"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "balances_account_id_captured_at_kind_pk": {
+          "columns": [
+            "account_id",
+            "captured_at",
+            "kind"
+          ],
+          "name": "balances_account_id_captured_at_kind_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "balance_minor_units": {
+          "name": "balance_minor_units",
+          "value": "typeof(\"balances\".\"amount_minor\") = 'integer' and \"balances\".\"amount_minor\" between -9007199254740991 and 9007199254740991"
+        }
+      }
+    },
+    "banks": {
+      "name": "banks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "banks_country_name_unique": {
+          "name": "banks_country_name_unique",
+          "columns": [
+            "country",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "bank_country": {
+          "name": "bank_country",
+          "value": "\"banks\".\"country\" glob '[A-Z][A-Z]'"
+        }
+      }
+    },
+    "categories": {
+      "name": "categories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "categories_name_unique": {
+          "name": "categories_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "connections": {
+      "name": "connections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_id": {
+          "name": "bank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attempted_at": {
+          "name": "attempted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "synced_at": {
+          "name": "synced_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "connections_session_id_unique": {
+          "name": "connections_session_id_unique",
+          "columns": [
+            "session_id"
+          ],
+          "isUnique": true
+        },
+        "connections_id_bank_id_unique": {
+          "name": "connections_id_bank_id_unique",
+          "columns": [
+            "id",
+            "bank_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "connections_bank_id_banks_id_fk": {
+          "name": "connections_bank_id_banks_id_fk",
+          "tableFrom": "connections",
+          "tableTo": "banks",
+          "columnsFrom": [
+            "bank_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "consent_attempts": {
+      "name": "consent_attempts",
+      "columns": {
+        "state_hash": {
+          "name": "state_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank": {
+          "name": "bank",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "merchant_rules": {
+      "name": "merchant_rules",
+      "columns": {
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "after_id": {
+          "name": "after_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "merchant_rules_category_id_categories_id_fk": {
+          "name": "merchant_rules_category_id_categories_id_fk",
+          "tableFrom": "merchant_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "statement_imports": {
+      "name": "statement_imports",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_hash": {
+          "name": "file_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "imported_at": {
+          "name": "imported_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "statement_imports_account_id_file_hash_unique": {
+          "name": "statement_imports_account_id_file_hash_unique",
+          "columns": [
+            "account_id",
+            "file_hash"
+          ],
+          "isUnique": true
+        },
+        "statement_imports_id_account_id_unique": {
+          "name": "statement_imports_id_account_id_unique",
+          "columns": [
+            "id",
+            "account_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "statement_imports_account_id_accounts_id_fk": {
+          "name": "statement_imports_account_id_accounts_id_fk",
+          "tableFrom": "statement_imports",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "statement_sha256": {
+          "name": "statement_sha256",
+          "value": "length(\"statement_imports\".\"file_hash\") = 64 and \"statement_imports\".\"file_hash\" not glob '*[^a-f0-9]*'"
+        }
+      }
+    },
+    "subscriptions": {
+      "name": "subscriptions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "months": {
+          "name": "months",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "anchor": {
+          "name": "anchor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "subscriptions_source_unique": {
+          "name": "subscriptions_source_unique",
+          "columns": [
+            "source"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "subscription_name": {
+          "name": "subscription_name",
+          "value": "length(trim(\"subscriptions\".\"name\")) between 1 and 80"
+        },
+        "subscription_currency": {
+          "name": "subscription_currency",
+          "value": "\"subscriptions\".\"currency\" glob '[A-Z][A-Z][A-Z]'"
+        },
+        "subscription_price": {
+          "name": "subscription_price",
+          "value": "typeof(\"subscriptions\".\"amount_minor\") = 'integer' and \"subscriptions\".\"amount_minor\" between -9007199254740991 and 9007199254740991 and \"subscriptions\".\"amount_minor\" > 0"
+        },
+        "subscription_period": {
+          "name": "subscription_period",
+          "value": "\"subscriptions\".\"months\" in (1,3,6,12)"
+        },
+        "subscription_date": {
+          "name": "subscription_date",
+          "value": "date(\"subscriptions\".\"anchor\", '+0 days') is \"subscriptions\".\"anchor\""
+        },
+        "subscription_state": {
+          "name": "subscription_state",
+          "value": "\"subscriptions\".\"state\" in ('active','archived','dismissed')"
+        }
+      }
+    },
+    "transaction_link_notes": {
+      "name": "transaction_link_notes",
+      "columns": {
+        "debit_id": {
+          "name": "debit_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credit_id": {
+          "name": "credit_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "transaction_link_notes_debit_id_credit_id_transaction_links_debit_id_credit_id_fk": {
+          "name": "transaction_link_notes_debit_id_credit_id_transaction_links_debit_id_credit_id_fk",
+          "tableFrom": "transaction_link_notes",
+          "tableTo": "transaction_links",
+          "columnsFrom": [
+            "debit_id",
+            "credit_id"
+          ],
+          "columnsTo": [
+            "debit_id",
+            "credit_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "transaction_link_notes_debit_id_credit_id_pk": {
+          "columns": [
+            "debit_id",
+            "credit_id"
+          ],
+          "name": "transaction_link_notes_debit_id_credit_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "link_note_length": {
+          "name": "link_note_length",
+          "value": "length(trim(\"transaction_link_notes\".\"note\")) between 1 and 300"
+        }
+      }
+    },
+    "transaction_links": {
+      "name": "transaction_links",
+      "columns": {
+        "debit_id": {
+          "name": "debit_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credit_id": {
+          "name": "credit_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "credit_links": {
+          "name": "credit_links",
+          "columns": [
+            "credit_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "transaction_links_debit_id_transactions_id_fk": {
+          "name": "transaction_links_debit_id_transactions_id_fk",
+          "tableFrom": "transaction_links",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "debit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_links_credit_id_transactions_id_fk": {
+          "name": "transaction_links_credit_id_transactions_id_fk",
+          "tableFrom": "transaction_links",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "credit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "transaction_links_debit_id_credit_id_pk": {
+          "columns": [
+            "debit_id",
+            "credit_id"
+          ],
+          "name": "transaction_links_debit_id_credit_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "distinct_movements": {
+          "name": "distinct_movements",
+          "value": "\"transaction_links\".\"debit_id\" <> \"transaction_links\".\"credit_id\""
+        },
+        "link_kind": {
+          "name": "link_kind",
+          "value": "\"transaction_links\".\"kind\" in ('transfer','reimbursement')"
+        },
+        "link_amount": {
+          "name": "link_amount",
+          "value": "typeof(\"transaction_links\".\"amount_minor\") = 'integer' and \"transaction_links\".\"amount_minor\" between -9007199254740991 and 9007199254740991 and \"transaction_links\".\"amount_minor\" > 0"
+        }
+      }
+    },
+    "transaction_sources": {
+      "name": "transaction_sources",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "booking_date": {
+          "name": "booking_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "operation_date": {
+          "name": "operation_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "counterparty": {
+          "name": "counterparty",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "statement_id": {
+          "name": "statement_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_key": {
+          "name": "source_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_code": {
+          "name": "bank_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bank_movement": {
+          "name": "bank_movement",
+          "columns": [
+            "account_id",
+            "source_key"
+          ],
+          "isUnique": true,
+          "where": "\"transaction_sources\".\"connection_id\" is not null"
+        },
+        "movement_sources": {
+          "name": "movement_sources",
+          "columns": [
+            "transaction_id"
+          ],
+          "isUnique": false
+        },
+        "transaction_sources_statement_id_source_key_unique": {
+          "name": "transaction_sources_statement_id_source_key_unique",
+          "columns": [
+            "statement_id",
+            "source_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "transaction_sources_account_id_currency_accounts_id_currency_fk": {
+          "name": "transaction_sources_account_id_currency_accounts_id_currency_fk",
+          "tableFrom": "transaction_sources",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id",
+            "currency"
+          ],
+          "columnsTo": [
+            "id",
+            "currency"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_sources_transaction_id_account_id_currency_transactions_id_account_id_currency_fk": {
+          "name": "transaction_sources_transaction_id_account_id_currency_transactions_id_account_id_currency_fk",
+          "tableFrom": "transaction_sources",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id",
+            "account_id",
+            "currency"
+          ],
+          "columnsTo": [
+            "id",
+            "account_id",
+            "currency"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_sources_account_id_connection_id_account_connections_account_id_connection_id_fk": {
+          "name": "transaction_sources_account_id_connection_id_account_connections_account_id_connection_id_fk",
+          "tableFrom": "transaction_sources",
+          "tableTo": "account_connections",
+          "columnsFrom": [
+            "account_id",
+            "connection_id"
+          ],
+          "columnsTo": [
+            "account_id",
+            "connection_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_sources_statement_id_account_id_statement_imports_id_account_id_fk": {
+          "name": "transaction_sources_statement_id_account_id_statement_imports_id_account_id_fk",
+          "tableFrom": "transaction_sources",
+          "tableTo": "statement_imports",
+          "columnsFrom": [
+            "statement_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "id",
+            "account_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "minor_units": {
+          "name": "minor_units",
+          "value": "typeof(\"transaction_sources\".\"amount_minor\") = 'integer' and \"transaction_sources\".\"amount_minor\" between -9007199254740991 and 9007199254740991"
+        },
+        "posting_status": {
+          "name": "posting_status",
+          "value": "\"transaction_sources\".\"status\" in ('pending','booked','cancelled')"
+        },
+        "booking_date": {
+          "name": "booking_date",
+          "value": "date(\"transaction_sources\".\"booking_date\", '+0 days') is \"transaction_sources\".\"booking_date\""
+        },
+        "operation_date": {
+          "name": "operation_date",
+          "value": "date(\"transaction_sources\".\"operation_date\", '+0 days') is \"transaction_sources\".\"operation_date\""
+        },
+        "posting_date": {
+          "name": "posting_date",
+          "value": "\"transaction_sources\".\"booking_date\" is not null or (\"transaction_sources\".\"status\" <> 'booked' and \"transaction_sources\".\"operation_date\" is not null)"
+        },
+        "one_source": {
+          "name": "one_source",
+          "value": "(\"transaction_sources\".\"connection_id\" is null) <> (\"transaction_sources\".\"statement_id\" is null)"
+        },
+        "source_key": {
+          "name": "source_key",
+          "value": "length(trim(\"transaction_sources\".\"source_key\")) > 0"
+        }
+      }
+    },
+    "transactions": {
+      "name": "transactions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "booking_date": {
+          "name": "booking_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "operation_date": {
+          "name": "operation_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "counterparty": {
+          "name": "counterparty",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kind_override": {
+          "name": "kind_override",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_origin": {
+          "name": "category_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_cleared": {
+          "name": "category_cleared",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "bizum_confirmed": {
+          "name": "bizum_confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_history": {
+          "name": "account_history",
+          "columns": [
+            "account_id",
+            "booking_date"
+          ],
+          "isUnique": false
+        },
+        "transactions_id_account_id_currency_unique": {
+          "name": "transactions_id_account_id_currency_unique",
+          "columns": [
+            "id",
+            "account_id",
+            "currency"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "transactions_category_id_categories_id_fk": {
+          "name": "transactions_category_id_categories_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_account_id_currency_accounts_id_currency_fk": {
+          "name": "transactions_account_id_currency_accounts_id_currency_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id",
+            "currency"
+          ],
+          "columnsTo": [
+            "id",
+            "currency"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "minor_units": {
+          "name": "minor_units",
+          "value": "typeof(\"transactions\".\"amount_minor\") = 'integer' and \"transactions\".\"amount_minor\" between -9007199254740991 and 9007199254740991"
+        },
+        "posting_status": {
+          "name": "posting_status",
+          "value": "\"transactions\".\"status\" in ('pending','booked','cancelled')"
+        },
+        "booking_date": {
+          "name": "booking_date",
+          "value": "date(\"transactions\".\"booking_date\", '+0 days') is \"transactions\".\"booking_date\""
+        },
+        "operation_date": {
+          "name": "operation_date",
+          "value": "date(\"transactions\".\"operation_date\", '+0 days') is \"transactions\".\"operation_date\""
+        },
+        "posting_date": {
+          "name": "posting_date",
+          "value": "\"transactions\".\"booking_date\" is not null or (\"transactions\".\"status\" <> 'booked' and \"transactions\".\"operation_date\" is not null)"
+        },
+        "category_origin": {
+          "name": "category_origin",
+          "value": "(\"transactions\".\"category_id\" is null and \"transactions\".\"category_origin\" is null) or\n    (\"transactions\".\"category_id\" is not null and \"transactions\".\"category_origin\" is not null and \"transactions\".\"category_origin\" in ('manual','rule'))"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

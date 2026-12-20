@@ -120,6 +120,28 @@ export const categories = sqliteTable('categories', {
   color: text(),
 });
 
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    id: integer().primaryKey(),
+    name: text().notNull(),
+    currency: text().notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    months: integer().notNull(),
+    anchor: text().notNull(),
+    source: text().unique(),
+    state: text({ enum: ['active', 'archived', 'dismissed'] }).notNull(),
+  },
+  (t) => [
+    check('subscription_name', sql`length(trim(${t.name})) between 1 and 80`),
+    check('subscription_currency', sql`${t.currency} glob '[A-Z][A-Z][A-Z]'`),
+    check('subscription_price', sql`${minorUnits(t.amountMinor)} and ${t.amountMinor} > 0`),
+    check('subscription_period', sql`${t.months} in (1,3,6,12)`),
+    check('subscription_date', calendarDate(t.anchor)),
+    check('subscription_state', sql`${t.state} in ('active','archived','dismissed')`),
+  ],
+);
+
 export const merchantRules = sqliteTable('merchant_rules', {
   merchant: text().primaryKey(),
   afterId: integer('after_id').notNull().default(0),

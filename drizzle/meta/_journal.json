@@ -57,6 +57,13 @@
       "when": 1797705386638,
       "tag": "0007_confirmed_bizum",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797708039786,
+      "tag": "0008_subscriptions",
+      "breakpoints": true
     }
   ]
 }
