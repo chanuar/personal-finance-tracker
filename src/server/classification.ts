@@ -36,6 +36,8 @@ export function normalize(value: string | null) {
     .trim();
 }
 
+export const exchangePattern = /^EXCHANGED TO ([A-Z]{3})$/;
+
 const rules: [RegExp, string][] = [
   [
     /\b((SUPER|HIPER)MERCADOS?|SUPERMARKET|MERCADONA|LIDL|ALDI|CARREFOUR|SPAR|ALCAMPO|EROSKI)\b/,
@@ -88,7 +90,8 @@ export function classify(row: Posting & { bizumConfirmed?: boolean; bankCode?: s
   if (
     kind === 'expense' &&
     !bizum &&
-    !/\b(TRANSFERENCIA|TRASPASO|TRANSFER|REVOLUT|RECARGA)\b/.test(text)
+    !/\b(TRANSFERENCIA|TRASPASO|TRANSFER|REVOLUT|RECARGA)\b/.test(text) &&
+    !exchangePattern.test(description)
   ) {
     const label =
       party ||

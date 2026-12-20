@@ -403,6 +403,38 @@ test('suggests cross-month top-ups, flags repeated amounts and excludes only con
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
 });
 
+function addWallet() {
+  db.insert(banks).values({ id: 2, country: 'ES', name: 'Revolut' }).run();
+  db.insert(accounts)
+    .values([
+      { id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' },
+      { id: 5, bankId: 2, name: 'Travel', currency: 'USD' },
+    ])
+    .run();
+}
+
+test('requires a unique Revolut exchange with both currencies and keeps the original amounts', () => {
+  addWallet();
+  const debit = { ...entry, accountId: 4, amountMinor: -1600, description: 'Exchanged to USD' };
+  const credit = { ...debit, accountId: 5, currency: 'USD', amountMinor: 1750 };
+  db.insert(transactions)
+    .values([debit, { ...credit, accountId: 3 }])
+    .run();
+  expect(dashboard(db)!.totals.expensesMinor).toBe(1600);
+  db.insert(transactions).values(credit).run();
+  expect(dashboard(db)!.rows).toMatchObject([
+    { name: 'Cambio de divisas', amount: -1600, flow: 0, spend: 0, kind: 'transfer' },
+  ]);
+  expect(dashboard(db, '2026-12', 'USD')!.totals).toMatchObject({
+    incomeMinor: 1750,
+    cashInMinor: 1750,
+    savingsMinor: 1750,
+  });
+  db.insert(transactions).values(debit).run();
+  expect(dashboard(db)!.totals.expensesMinor).toBe(3200);
+  expect(dashboard(db, '2026-12', 'USD')!.totals.incomeMinor).toBe(3500);
+});
+
 test('confirms a transfer from either bank and restores both entries when unlinked', () => {
   db.insert(banks).values({ id: 2, country: 'ES', name: 'Other' }).run();
   db.insert(accounts).values({ id: 4, bankId: 2, name: 'Wallet', currency: 'EUR' }).run();

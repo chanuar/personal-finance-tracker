@@ -55,6 +55,7 @@ const labels = {
 };
 
 function title(entry: Entry) {
+  if (entry.exchange) return 'Cambio de divisas';
   if (entry.kind === 'transfer') return labels.transfer;
   if (entry.bizum) return entry.amountMinor > 0 ? 'Bizum recibido' : 'Bizum enviado';
   if (entry.possibleBizum) return 'Posible Bizum';

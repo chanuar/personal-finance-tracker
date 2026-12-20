@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { eq, sql } from 'drizzle-orm';
-import { classify, postingsWithDetails } from './classification';
+import { classify, exchangePattern, normalize, postingsWithDetails } from './classification';
 import type { openDatabase } from './database/client';
 import {
   accounts,
@@ -29,12 +29,49 @@ type Entry = Pick<
 > & {
   date: string;
   bank: string;
+  bankId: number;
   category: string | null;
   transfer: number;
   bankCode: string | null;
   possibleBizum: number;
   allocated: number;
 };
+
+function exchanges(rows: Entry[]) {
+  const groups = new Map<string, Entry[]>();
+  for (const row of rows) {
+    if (
+      row.bank !== 'Revolut' ||
+      row.transfer ||
+      row.allocated ||
+      row.kindOverride ||
+      row.categoryOrigin === 'manual' ||
+      row.categoryCleared ||
+      row.counterparty ||
+      row.bizumConfirmed ||
+      row.bankCode === 'bizum'
+    )
+      continue;
+    const target = exchangePattern.exec(normalize(row.description))?.[1];
+    if (!target || !row.amountMinor) continue;
+    const incoming = row.amountMinor > 0;
+    if (incoming !== (target === row.currency)) continue;
+    const key = [row.bankId, row.date, target].join('/');
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  const ids = new Set<number>();
+  for (const group of groups.values()) {
+    if (
+      group.length === 2 &&
+      group[0]!.currency !== group[1]!.currency &&
+      group.some((r) => r.amountMinor > 0)
+    )
+      for (const row of group) ids.add(row.id);
+  }
+  return ids;
+}
 
 export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid month');
@@ -52,7 +89,7 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
     const preferences = new Map(saved.map((r) => [r.merchant, r]));
     const rows = tx.all<Entry>(sql`
       select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty, t.note,
-        t.details as description, t.booking_date as date, b.name as bank,
+        t.details as description, t.booking_date as date, b.name as bank, b.id as bankId,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
         t.category_cleared as categoryCleared, t.bizum_confirmed as bizumConfirmed,
         t.bank_code as bankCode,
@@ -72,14 +109,16 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
         and t.booking_date < date(${start}, '+1 month')
       order by t.currency, t.booking_date, t.id
     `);
+    const converted = exchanges(rows);
     return rows.map((row) => {
       const { id, currency, amountMinor, allocated } = row;
       const { kind: inferred, bizum, merchant, suggestion } = classify(row);
-      const kind = row.transfer ? ('transfer' as const) : inferred;
-      const possibleBizum = kind === 'income' && !bizum && !!row.possibleBizum;
-      const flow = row.transfer ? 0 : amountMinor;
-      const remaining = flow < 0 ? flow + allocated : flow - allocated;
       const manual = row.categoryCleared || row.categoryOrigin === 'manual';
+      const exchange = converted.has(id);
+      const kind = row.transfer || exchange ? ('transfer' as const) : inferred;
+      const possibleBizum = kind === 'income' && !bizum && !!row.possibleBizum;
+      const flow = kind === 'transfer' ? 0 : amountMinor;
+      const remaining = flow < 0 ? flow + allocated : flow - allocated;
       const rule = preferences.get(merchant);
       const category = row.categoryCleared
         ? null
@@ -98,14 +137,15 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
             : null,
         note: row.note,
         kind,
+        exchange,
         bank: row.bank,
         date: row.date,
         merchant,
         flow,
         income: kind === 'income' || kind === 'interest' ? remaining : 0,
         spend: kind === 'expense' || kind === 'financing' || kind === 'refund' ? -remaining : 0,
-        category: row.transfer ? null : category,
-        categoryOrigin: row.transfer ? null : manual ? 'manual' : category ? 'rule' : null,
+        category: kind === 'transfer' ? null : category,
+        categoryOrigin: kind === 'transfer' ? null : manual ? 'manual' : category ? 'rule' : null,
       };
     });
   });
