@@ -2,7 +2,11 @@ import type { EvolutionMonth } from '../../server/dashboard';
 
 export const monthIndex = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5)) - 1;
 
-export function calendar(history: EvolutionMonth[], selected: string, duration: number) {
+export function calendar<T extends { month: string }>(
+  history: T[],
+  selected: string,
+  duration: number,
+) {
   const latest = monthIndex(history.at(-1)!.month);
   const current = monthIndex(selected);
   const last = latest - current >= duration ? current : latest;
