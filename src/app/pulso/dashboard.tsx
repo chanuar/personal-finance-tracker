@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Report } from '../../server/dashboard';
 import AutoSync from '../auto-sync';
 import Chart from './chart';
+import Evolution from './evolution';
 import Subscriptions from './subscriptions';
 import { StatementImport } from './statement-import';
 import { detail, Sheet, type Detail } from './detail';
@@ -16,12 +17,14 @@ import './pulso.css';
 
 const tabs = [
   ['Resumen', 'home'],
+  ['Evolución', 'line'],
   ['Movimientos', 'list'],
   ['Cuentas', 'bank'],
   ['Bizum', 'swap'],
   ['Suscripciones', 'repeat'],
 ] as const;
-type Page = (typeof tabs)[number][0];
+type Page = (typeof tabs)[number][0] | 'Comparar';
+const route = (page: Page) => (page === 'Evolución' ? 'evolucion' : page.toLowerCase());
 const settings = (
   <Link
     href="/?settings=1"
@@ -72,7 +75,9 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   useEffect(() => {
     function restore() {
       const tab =
-        tabs.find(([name]) => name.toLowerCase() === location.hash.slice(1))?.[0] ?? 'Resumen';
+        location.hash === '#comparar'
+          ? 'Comparar'
+          : (tabs.find(([name]) => route(name) === location.hash.slice(1))?.[0] ?? 'Resumen');
       setPage(tab);
       setTrail([]);
       setFilters({});
@@ -94,7 +99,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   }
 
   function go(tab: Page, next: Filters = {}) {
-    if (page !== tab) history.pushState(null, '', '#' + tab.toLowerCase());
+    if (page !== tab) history.pushState(null, '', '#' + route(tab));
     else focusContent();
     setPage(tab);
     setTrail([]);
@@ -177,6 +182,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
       editor,
     );
   const privacy = hidden ? 'Mostrar importes' : 'Ocultar importes';
+  const section = page === 'Comparar' ? 'Evolución' : page;
   const metrics = [
     ['Gastos', t.expensesMinor, 'up', () => browse({ kind: 'spend' })],
     ['Ingresos', t.incomeMinor, 'in', () => browse({ kind: 'income' })],
@@ -199,8 +205,8 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 <button
                   key={name}
                   onClick={() => go(name)}
-                  className={page === name ? 'current' : ''}
-                  aria-current={page === name ? 'page' : undefined}
+                  className={section === name ? 'current' : ''}
+                  aria-current={section === name ? 'page' : undefined}
                 >
                   {icon(symbol)}
                   {name}
@@ -259,31 +265,59 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             aria-labelledby="page-title"
           >
             {status}
-            <div className={'between' + (page === 'Resumen' ? '' : ' view-head')}>
-              <h1 id="page-title">{page}</h1>
-              {page !== 'Suscripciones' && (
-                <div className="month">
-                  <button
-                    className="icon"
-                    disabled={index >= months.length - 1}
-                    aria-label="Mes anterior"
-                    onClick={() => change({ currency, month: months[index + 1] })}
-                  >
-                    {icon('prev', 16)}
+            <div
+              className={
+                'between' + (page === 'Resumen' || section === 'Evolución' ? '' : ' view-head')
+              }
+            >
+              <h1 id="page-title">{section}</h1>
+              {section === 'Evolución' ? (
+                <div className="options" role="group" aria-label="Vista de evolución">
+                  <button aria-pressed={page === 'Evolución'} onClick={() => go('Evolución')}>
+                    Tendencia
                   </button>
-                  <span aria-live="polite">{label}</span>
-                  <button
-                    className="icon"
-                    disabled={index === 0}
-                    aria-label="Mes siguiente"
-                    onClick={() => change({ currency, month: months[index - 1] })}
-                  >
-                    {icon('next', 16)}
+                  <button aria-pressed={page === 'Comparar'} onClick={() => go('Comparar')}>
+                    Comparar
                   </button>
                 </div>
+              ) : (
+                page !== 'Suscripciones' && (
+                  <div className="month">
+                    <button
+                      className="icon"
+                      disabled={index >= months.length - 1}
+                      aria-label="Mes anterior"
+                      onClick={() => change({ currency, month: months[index + 1] })}
+                    >
+                      {icon('prev', 16)}
+                    </button>
+                    <span aria-live="polite">{label}</span>
+                    <button
+                      className="icon"
+                      disabled={index === 0}
+                      aria-label="Mes siguiente"
+                      onClick={() => change({ currency, month: months[index - 1] })}
+                    >
+                      {icon('next', 16)}
+                    </button>
+                  </div>
+                )
               )}
             </div>
-            {page === 'Suscripciones' ? (
+            {section === 'Evolución' ? (
+              <Evolution
+                key={currency}
+                view={v}
+                version={version}
+                hidden={hidden}
+                compare={page === 'Comparar'}
+                onCompare={() => go('Comparar')}
+                open={(month) => {
+                  change({ month, currency });
+                  go('Resumen');
+                }}
+              />
+            ) : page === 'Suscripciones' ? (
               <Subscriptions key={currency} view={v} hidden={hidden} version={version} />
             ) : page === 'Resumen' ? (
               <>

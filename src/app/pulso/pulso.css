@@ -300,6 +300,7 @@
   .stage {
     height: 100dvh;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     scrollbar-color: #55565d transparent;
   }
   .brand .sign {
@@ -664,7 +665,7 @@
       margin: 27px 0;
     }
   }
-  @media (max-width: 830px) {
+  @media (max-width: 960px) {
     .wrap {
       width: 91%;
     }
@@ -1868,7 +1869,7 @@
       grid-template-columns: 1.3fr 0.8fr 1fr 1fr 1fr 18px;
     }
   }
-  @media (max-width: 830px) {
+  @media (max-width: 960px) {
     .notes {
       display: none;
     }
@@ -2205,13 +2206,13 @@
       padding: 9px;
     }
   }
-  @media (max-width: 830px) {
+  @media (max-width: 960px) {
     nav {
       justify-content: space-between;
       gap: 6px;
     }
   }
-  @media (max-width: 345px) {
+  @media (max-width: 470px) {
     nav {
       flex-wrap: wrap;
       height: auto;
