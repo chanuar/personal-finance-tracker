@@ -96,6 +96,7 @@ export async function POST(request: Request) {
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
+    (body.balances !== undefined && (body.balances !== true || body.evolution !== undefined)) ||
     (body.evolution !== undefined &&
       (body.evolution !== true || !body.currency || body.month !== undefined)) ||
     (body.month !== undefined && !validMonth(body.month)) ||
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
         ? null
         : body.evolution
           ? evolution(db, body.currency)
-          : dashboard(db, body.month, body.currency);
+          : dashboard(db, body.month, body.currency, body.balances);
       return Response.json(report, { headers: { 'Cache-Control': 'private, no-store' } });
     } finally {
       db.$client.close();

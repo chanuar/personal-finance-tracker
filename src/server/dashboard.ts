@@ -18,6 +18,7 @@ import {
   transactionLinks,
   transactionLinkNotes,
 } from './database/schema';
+import { accountBalances } from './account-balances';
 import { monthlyEntries, summarize } from './monthly-summary';
 import {
   linkTransactions,
@@ -126,7 +127,12 @@ function monthLinks(tx: Pick<Database, 'all'>, month: string, currency: string) 
     .map((link) => ({ ...link, ref: digest(JSON.stringify(link)) }));
 }
 
-export function dashboard(db: Database, requestedMonth?: string, requestedCurrency?: string) {
+export function dashboard(
+  db: Database,
+  requestedMonth?: string,
+  requestedCurrency?: string,
+  includeBalances = false,
+) {
   return db.transaction((tx) => {
     const periods = tx.all<{ month: string; currency: string }>(sql`
       select distinct substr(booking_date,1,7) as month, currency from ${transactions}
@@ -134,14 +140,21 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
     `);
     const currencies = [...new Set(periods.map((p) => p.currency))];
     const currency = requestedCurrency ?? (currencies.includes('EUR') ? 'EUR' : currencies[0]);
-    const months = periods.filter((p) => p.currency === currency).map((p) => p.month);
+    if (!currency || !currencies.includes(currency)) return null;
+    const holdings = includeBalances ? accountBalances(tx, currency) : undefined;
+    const bookedMonths = periods.filter((p) => p.currency === currency).map((p) => p.month);
+    const months = holdings
+      ? [...new Set([...bookedMonths, ...holdings.flatMap((h) => Object.keys(h.series))])]
+          .sort()
+          .reverse()
+      : bookedMonths;
     const month = requestedMonth ?? months[0];
-    if (!month || !currency || !months.includes(month)) return null;
+    if (!month || !months.includes(month)) return null;
     const { ownDebits, suggestions: candidates } = reviewTransfers(tx);
     const entries = monthlyEntries(tx, month, ownDebits)
       .filter((e) => e.currency === currency)
       .reverse();
-    const [totals] = summarize(entries);
+    const [totals] = summarize(entries, holdings ? currency : undefined);
     if (!totals) return null;
     const links = monthLinks(tx, month, currency);
     const positions = new Map(entries.map((e, i) => [e.id, i]));
@@ -251,6 +264,8 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
       totals,
       options: categoryOptions(tx),
       connections,
+      holdings,
+      bookedMonths: holdings ? bookedMonths : undefined,
     };
   });
 }

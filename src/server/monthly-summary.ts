@@ -196,8 +196,9 @@ export function monthlySummary(db: Database, month: string) {
   return summarize(monthlyEntries(db, month));
 }
 
-export function summarize(entries: ReturnType<typeof monthlyEntries>) {
+export function summarize(entries: ReturnType<typeof monthlyEntries>, emptyCurrency?: string) {
   const groups = Map.groupBy(entries, (row) => row.currency);
+  if (!groups.size && emptyCurrency) groups.set(emptyCurrency, []);
   return Array.from(groups, ([currency, rows]) => {
     const totals = emptyTotals();
     const spending = new Map<string | null, number>();
