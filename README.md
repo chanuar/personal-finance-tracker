@@ -49,6 +49,8 @@ On Windows the app uses `%LOCALAPPDATA%\PersonalFinanceTracker`. On other system
 
 To check the banking configuration, copy `.env.example` to `.env.local` and fill in the application ID. Keep the private keys and financial data outside the repository. The SQLite file contains session identifiers and financial records in plaintext. Protect it and any backups.
 
+Set `REVOLUT_OWN_TOPUPS=true` in `.env.local` only if all Revolut card top-ups come from your own cards. Restart the server after changing it. Recognized credits are then internal even when the funding account is missing. Card debits require a matching credit or a balanced group of matches within five days. Repeated amounts stay unpaired. Revolut currency exchanges require both sides on the same day with the same stated target currency. These rules affect reporting only and preserve the original amounts in each currency.
+
 </details>
 
 <details>
