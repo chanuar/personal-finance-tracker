@@ -1350,21 +1350,6 @@
       }
     }
   }
-  .account {
-    display: grid;
-    grid-template-columns: 1.35fr 1.15fr 1fr 1fr 1fr 22px;
-    width: 100%;
-    gap: 16px;
-    align-items: center;
-    text-align: left;
-    padding: 24px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .account.head {
-    font-size: 12px;
-    color: var(--dim);
-    padding-bottom: 12px;
-  }
   .offline {
     margin-bottom: 1rem;
     color: var(--dim);
@@ -1395,31 +1380,6 @@
       grid-template-columns: 1fr;
     }
   }
-  .account .name {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 550;
-  }
-  .name i {
-    height: 9px;
-    width: 9px;
-    border-radius: 50%;
-    background: var(--c);
-  }
-  .account span:nth-child(n + 3) {
-    text-align: right;
-  }
-  .account .money {
-    font-size: 16px;
-    font-weight: 520;
-  }
-  .account .money:last-of-type {
-    font-weight: 620;
-  }
-  .account svg {
-    color: var(--dim);
-  }
   .splitbar {
     display: flex;
     height: 8px;
@@ -1431,9 +1391,6 @@
   .splitbar i {
     display: block;
     border-radius: 3px;
-  }
-  .account .splitbar i:last-child {
-    background: #696d78;
   }
   .hint {
     color: var(--dim);
@@ -1474,19 +1431,6 @@
   .mini > span:first-child {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .notes {
-    margin-top: 22px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 24px;
-    color: var(--dim);
-    font-size: 13px;
-  }
-  .notes span {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
   }
   .share {
     display: flex;
@@ -1841,7 +1785,6 @@
   @media (hover: hover) and (pointer: fine) {
     .row:hover b,
     .share:hover b,
-    .account:hover .name,
     .mini:hover span:first-child {
       color: var(--hi);
     }
@@ -1865,14 +1808,8 @@
       grid-template-columns: 1.35fr 1fr 0.9fr 0.7fr 0.8fr 14px;
       gap: 10px;
     }
-    .account {
-      grid-template-columns: 1.3fr 0.8fr 1fr 1fr 1fr 18px;
-    }
   }
   @media (max-width: 960px) {
-    .notes {
-      display: none;
-    }
     header {
       flex-wrap: wrap;
     }
@@ -1894,13 +1831,6 @@
     }
     .readout {
       justify-content: space-between;
-    }
-    .account {
-      grid-template-columns: 1fr 1fr 1fr 1fr 14px;
-      gap: 12px;
-    }
-    .account span:nth-child(2) {
-      display: none;
     }
     .row {
       grid-template-columns: 1.4fr 1fr 0.7fr 0.7fr 14px;
@@ -2020,18 +1950,6 @@
     }
     .stat small {
       font-size: 13px;
-    }
-    .account {
-      grid-template-columns: 1fr auto 14px;
-      gap: 10px;
-      padding: 18px 0;
-    }
-    .account span:nth-child(3),
-    .account span:nth-child(4) {
-      display: none;
-    }
-    .account .money {
-      font-size: 15px;
     }
     .share {
       gap: 13px;

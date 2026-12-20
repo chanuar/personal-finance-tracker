@@ -1,10 +1,12 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { dashboard } from '../../server/dashboard';
 import { openDatabase } from '../../server/database/client';
 import {
   accounts,
+  balances,
   banks,
   connections,
   transactions,
@@ -12,7 +14,8 @@ import {
   transactionLinkNotes,
 } from '../../server/database/schema';
 import { view } from './report';
-import { accounts as accountsView, movements, bizum } from './views';
+import { Accounts } from './accounts';
+import { movements, bizum } from './views';
 
 vi.mock('server-only', () => ({}));
 
@@ -45,7 +48,7 @@ test('shows local history and the last successful sync across consent renewals',
         { bankId: 3, validUntil: future, revokedAt: new Date() },
       ])
       .run();
-    const data = dashboard(db)!;
+    const data = dashboard(db, undefined, undefined, true)!;
     expect(data.rows).toHaveLength(1);
     expect(data.connections.find((c) => c.bank === 'imagin')).toEqual({
       bank: 'imagin',
@@ -53,17 +56,82 @@ test('shows local history and the last successful sync across consent renewals',
       validUntil: future.getTime(),
       closed: false,
     });
-    const html = renderToStaticMarkup(accountsView(view(data, false, vi.fn()), vi.fn()));
+    const renderAccounts = (hidden: boolean, detail = false) =>
+      renderToStaticMarkup(
+        createElement(Accounts, {
+          v: view(data, hidden, vi.fn()),
+          hidden,
+          detail,
+          selected: 'imagin',
+          inspect: vi.fn(),
+          browse: vi.fn(),
+        }),
+      );
+    const html = renderAccounts(false);
     expect(html).toContain('Última descarga');
     expect(html).toContain('Permiso hasta el');
     expect(html).toContain('Permiso caducado');
     expect(html).toContain('Acceso cerrado');
     expect(html).toContain('Entradas </span>5,00');
-    const hidden = renderToStaticMarkup(accountsView(view(data, true, vi.fn()), vi.fn()));
-    for (const label of ['Entradas', 'Salidas', 'Flujo neto']) {
+    const hidden = renderAccounts(true);
+    expect(hidden).toContain('Flujo neto');
+    for (const label of ['Entradas', 'Salidas']) {
       expect(hidden).toContain(label + ' </span>••••');
     }
     expect(hidden).not.toContain('5,00');
+    expect(renderAccounts(false, true)).toContain('Sin saldo registrado en enero');
+    expect(renderAccounts(true, true)).not.toContain('5,00');
+  } finally {
+    db.$client.close();
+  }
+});
+
+test('distinguishes partial totals from zero and masks balances in charts and labels', () => {
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    for (const [i, name] of ['Trade Republic', 'imagin'].entries()) {
+      db.insert(banks).values({ country: 'ES', name }).run();
+      db.insert(accounts)
+        .values({ bankId: i + 1, name: 'Private account', currency: 'EUR' })
+        .run();
+    }
+    db.insert(transactions)
+      .values({
+        accountId: 1,
+        currency: 'EUR',
+        amountMinor: 400,
+        bookingDate: '2024-01-03',
+        status: 'booked',
+      })
+      .run();
+    const point = { currency: 'EUR', capturedAt: new Date('2024-01-03T12:00:00'), kind: 'ITBD' };
+    db.insert(balances)
+      .values({ ...point, accountId: 1, amountMinor: 12345 })
+      .run();
+    const render = (hidden = false, detail = false) =>
+      renderToStaticMarkup(
+        createElement(Accounts, {
+          v: view(dashboard(db, undefined, 'EUR', true)!, hidden, vi.fn()),
+          hidden,
+          detail,
+          selected: 'Trade Republic',
+          inspect: vi.fn(),
+          browse: vi.fn(),
+        }),
+      );
+    expect(render()).toContain('Saldo parcial');
+    db.insert(balances)
+      .values({ ...point, accountId: 2, amountMinor: 0 })
+      .run();
+    const html = render();
+    expect(html).toContain('Saldo total');
+    expect(html).toContain('123,45');
+    expect(html).toContain('Saldo </span>0,00');
+    expect(render(false, true)).toContain('Enero de 2024 · 123,45');
+    for (const detail of [false, true]) {
+      expect(render(true, detail)).not.toMatch(/123,45|Private account|class="axes"|class="wheel"/);
+    }
   } finally {
     db.$client.close();
   }

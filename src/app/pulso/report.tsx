@@ -14,8 +14,10 @@ const symbols = new Map<string, Icon>([
   ['Inversión', 'line'],
 ]);
 
-export const bankColor = (i: number) =>
-  ({ '--c': ['#f5f6ef', '#67d9ad', '#a4b8ff'][i % 3] }) as CSSProperties;
+export const bankColor = (bank: string) =>
+  ({
+    '--c': bank === 'Trade Republic' ? '#d3fb76' : bank === 'Revolut' ? '#70d6bd' : '#afacff',
+  }) as CSSProperties;
 export const sum = (rows: Row[], value: (row: Row) => number) =>
   rows.reduce((n, r) => n + value(r), 0);
 export const gross = (rows: Row[], sign: number) => sum(rows, (r) => Math.max(0, sign * r.amount));

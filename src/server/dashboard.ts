@@ -141,7 +141,11 @@ export function dashboard(
     const currencies = [...new Set(periods.map((p) => p.currency))];
     const currency = requestedCurrency ?? (currencies.includes('EUR') ? 'EUR' : currencies[0]);
     if (!currency || !currencies.includes(currency)) return null;
-    const holdings = includeBalances ? accountBalances(tx, currency) : undefined;
+    const holdings = includeBalances
+      ? accountBalances(tx, currency).sort(
+          (a, b) => bankNames.indexOf(a.bank) - bankNames.indexOf(b.bank),
+        )
+      : undefined;
     const bookedMonths = periods.filter((p) => p.currency === currency).map((p) => p.month);
     const months = holdings
       ? [...new Set([...bookedMonths, ...holdings.flatMap((h) => Object.keys(h.series))])]

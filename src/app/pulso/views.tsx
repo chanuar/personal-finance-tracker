@@ -2,17 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { icon } from './icons';
 import { StatementImport } from './statement-import';
-import {
-  bankColor,
-  categoryStyle,
-  date,
-  gross,
-  sum,
-  fold,
-  matchesRow,
-  rowTitle,
-  type View,
-} from './report';
+import { categoryStyle, date, gross, sum, fold, matchesRow, rowTitle, type View } from './report';
 
 export type Filters = {
   bank?: string;
@@ -222,7 +212,7 @@ export function movements(
   );
 }
 
-function headline(v: View, plus: number, minus: number, bizum = false) {
+function headline(v: View, plus: number, minus: number) {
   const stat = (label: string, value: number) => (
     <div className="stat">
       <small>{label}</small>
@@ -232,13 +222,13 @@ function headline(v: View, plus: number, minus: number, bizum = false) {
   return (
     <div className="headline">
       {stat('Flujo neto', plus - minus)}
-      {stat(bizum ? 'Recibidos' : 'Entradas', plus)}
-      {stat(bizum ? 'Enviados' : 'Salidas', minus)}
+      {stat('Recibidos', plus)}
+      {stat('Enviados', minus)}
     </div>
   );
 }
 
-function Connections({ items }: { items: View['connections'] }) {
+export function Connections({ items }: { items: View['connections'] }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -277,93 +267,6 @@ function Connections({ items }: { items: View['connections'] }) {
   );
 }
 
-export function accounts(v: View, browse: Browse) {
-  const { totals, banks, rows, format, list } = v;
-  const pending = rows.filter(
-    (r) => r.transfer && (r.amount > 0 || !r.transfer.date.startsWith(v.month)),
-  );
-  return (
-    <>
-      {headline(v, totals.cashInMinor, totals.cashOutMinor)}
-      <p className="hint">
-        El flujo neto excluye los traspasos entre tus cuentas. Cada banco muestra todas sus entradas
-        y salidas.
-      </p>
-      <div className="section-title">
-        <h2>Por banco</h2>
-      </div>
-      <div className="account head">
-        <span>Cuenta</span>
-        <span>Distribución</span>
-        <span>Entradas</span>
-        <span>Salidas</span>
-        <span>Flujo neto</span>
-      </div>
-      {banks.map((bank, i) => {
-        const items = rows.filter((r) => r.bank === bank),
-          plus = gross(items, 1),
-          minus = gross(items, -1);
-        return (
-          <button key={bank} className="account" onClick={() => browse({ bank })}>
-            <span className="name">
-              <i style={bankColor(i)} />
-              {bank}
-            </span>
-            <span className="splitbar">
-              <i style={{ flex: plus, background: 'var(--hi)' }} />
-              <i style={{ flex: minus }} />
-            </span>
-            <span className="money">
-              <span className="sr-only">Entradas </span>
-              {format(plus)}
-            </span>
-            <span className="money">
-              <span className="sr-only">Salidas </span>
-              {format(-minus)}
-            </span>
-            <span className={'money' + (plus >= minus ? ' positive' : '')}>
-              <span className="sr-only">Flujo neto </span>
-              {format(plus - minus, true)}
-            </span>
-            {icon('next', 16)}
-          </button>
-        );
-      })}
-      <div className="notes">
-        <span>
-          <i className="chip" style={{ background: 'var(--hi)' }} />
-          Entradas
-        </span>
-        <span>
-          <i className="chip" style={{ background: '#696d78' }} />
-          Salidas
-        </span>
-      </div>
-      {v.connections.length > 0 && <Connections items={v.connections} />}
-      {pending.length > 0 && (
-        <>
-          <div className="section-title">
-            <h2>Traspasos por confirmar</h2>
-          </div>
-          {list(
-            pending.map((r) => ({
-              ...r,
-              name:
-                r.amount > 0
-                  ? r.transfer!.bank + ' → ' + r.bank
-                  : r.bank + ' → ' + r.transfer!.bank,
-            })),
-          )}
-        </>
-      )}
-      <div className="section-title">
-        <h2>Traspasos entre cuentas</h2>
-      </div>
-      {list(rows.filter((r) => r.kind === 'transfer'))}
-    </>
-  );
-}
-
 export function bizum(v: View, query = '', onQuery?: (value: string) => void) {
   const rows = v.rows.filter((r) => r.bizum && r.kind !== 'transfer');
   const term = fold(query.trim());
@@ -371,7 +274,7 @@ export function bizum(v: View, query = '', onQuery?: (value: string) => void) {
   const shared = v.rows.filter((r) => r.allocated > 0 && r.amount < 0);
   return (
     <>
-      {headline(v, gross(rows, 1), gross(rows, -1), true)}
+      {headline(v, gross(rows, 1), gross(rows, -1))}
       <p className="hint">
         Los Bizum vinculados a una compra reducen su coste y quedan fuera de los ingresos.
       </p>

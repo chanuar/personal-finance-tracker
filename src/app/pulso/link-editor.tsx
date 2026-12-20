@@ -12,7 +12,7 @@ import type { Detail } from './detail';
 import { date, fold, matchesRow, rowTitle, type View } from './report';
 
 export async function readReport(
-  period: { month?: string; currency?: string },
+  period: { month?: string; currency?: string; balances?: boolean },
   signal: AbortSignal,
 ): Promise<Report | null> {
   const response = await fetch('/api/dashboard', {

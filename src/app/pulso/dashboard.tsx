@@ -12,7 +12,8 @@ import { detail, Sheet, type Detail } from './detail';
 import { readReport, useLinkEditor } from './link-editor';
 import { brand, icon } from './icons';
 import { bankColor, view } from './report';
-import { accounts, bizum, breakdown, movements, type Filters } from './views';
+import { Accounts } from './accounts';
+import { bizum, breakdown, movements, type Filters } from './views';
 import './pulso.css';
 
 const tabs = [
@@ -23,7 +24,7 @@ const tabs = [
   ['Bizum', 'swap'],
   ['Suscripciones', 'repeat'],
 ] as const;
-type Page = (typeof tabs)[number][0] | 'Comparar';
+type Page = (typeof tabs)[number][0] | 'Comparar' | 'Detalle';
 const route = (page: Page) => (page === 'Evolución' ? 'evolucion' : page.toLowerCase());
 const settings = (
   <Link
@@ -40,9 +41,13 @@ const settings = (
 export default function Dashboard({ sync }: { sync: boolean }) {
   const [report, setReport] = useState<Report | null>();
   const [failed, setFailed] = useState(false);
-  const [period, select] = useState<{ month?: string; currency?: string }>({});
+  const [period, select] = useState<{ month?: string; currency?: string; snapshotOnly?: boolean }>(
+    {},
+  );
   const [version, refresh] = useReducer((n: number) => n + 1, 0);
   const [page, setPage] = useState<Page>('Resumen');
+  const inAccounts = page === 'Cuentas' || page === 'Detalle';
+  const [bank, setBank] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [trail, setTrail] = useState<Detail[]>([]);
   const [hidden, hide] = useState(false);
@@ -55,7 +60,14 @@ export default function Dashboard({ sync }: { sync: boolean }) {
     const controller = new AbortController();
     async function load() {
       try {
-        const data = await readReport(period, controller.signal);
+        const data = await readReport(
+          {
+            currency: period.currency,
+            month: !inAccounts && period.snapshotOnly ? undefined : period.month,
+            balances: inAccounts || undefined,
+          },
+          controller.signal,
+        );
         if (!controller.signal.aborted) {
           setReport(data);
           setFilters((current) =>
@@ -70,14 +82,16 @@ export default function Dashboard({ sync }: { sync: boolean }) {
     }
     void load();
     return () => controller.abort();
-  }, [period, version]);
+  }, [period, version, inAccounts]);
 
   useEffect(() => {
     function restore() {
       const tab =
-        location.hash === '#comparar'
-          ? 'Comparar'
-          : (tabs.find(([name]) => route(name) === location.hash.slice(1))?.[0] ?? 'Resumen');
+        location.hash === '#detalle'
+          ? 'Detalle'
+          : location.hash === '#comparar'
+            ? 'Comparar'
+            : (tabs.find(([name]) => route(name) === location.hash.slice(1))?.[0] ?? 'Resumen');
       setPage(tab);
       setTrail([]);
       setFilters({});
@@ -182,7 +196,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
       editor,
     );
   const privacy = hidden ? 'Mostrar importes' : 'Ocultar importes';
-  const section = page === 'Comparar' ? 'Evolución' : page;
+  const section = page === 'Comparar' ? 'Evolución' : inAccounts ? 'Cuentas' : page;
   const metrics = [
     ['Gastos', t.expensesMinor, 'up', () => browse({ kind: 'spend' })],
     ['Ingresos', t.incomeMinor, 'in', () => browse({ kind: 'income' })],
@@ -191,7 +205,15 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   ] as const;
   function change(next: { month?: string; currency: string }) {
     setFilters({});
-    select(next);
+    select({
+      ...next,
+      snapshotOnly: !!(next.month && v.bookedMonths && !v.bookedMonths.includes(next.month)),
+    });
+  }
+  function inspect(name: string, target?: string) {
+    setBank(name);
+    if (target && target !== month) change({ currency, month: target });
+    if (page !== 'Detalle') go('Detalle');
   }
   return (
     <div className={'pulso' + (hidden ? ' hide' : '')}>
@@ -215,13 +237,13 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             </nav>
             <div className="banklist">
               <span className="tag">Por banco</span>
-              {v.banks.map((bank, i) => (
+              {(inAccounts && v.holdings ? v.holdings.map((h) => h.bank) : v.banks).map((bank) => (
                 <button
                   key={bank}
                   className={page === 'Movimientos' && filters.bank === bank ? 'current' : ''}
-                  onClick={() => browse({ bank })}
+                  onClick={() => (inAccounts ? inspect(bank) : browse({ bank }))}
                 >
-                  <i style={bankColor(i)} />
+                  <i style={bankColor(bank)} />
                   {bank}
                 </button>
               ))}
@@ -267,10 +289,25 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             {status}
             <div
               className={
-                'between' + (page === 'Resumen' || section === 'Evolución' ? '' : ' view-head')
+                'between' +
+                (inAccounts
+                  ? ' accountTop'
+                  : page === 'Resumen' || section === 'Evolución'
+                    ? ''
+                    : ' view-head')
               }
             >
               <h1 id="page-title">{section}</h1>
+              {inAccounts && (
+                <div className="options" role="group" aria-label="Vista de cuentas">
+                  <button aria-pressed={page === 'Cuentas'} onClick={() => go('Cuentas')}>
+                    Reparto
+                  </button>
+                  <button aria-pressed={page === 'Detalle'} onClick={() => go('Detalle')}>
+                    Detalle
+                  </button>
+                </div>
+              )}
               {section === 'Evolución' ? (
                 <div className="options" role="group" aria-label="Vista de evolución">
                   <button aria-pressed={page === 'Evolución'} onClick={() => go('Evolución')}>
@@ -304,7 +341,11 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 )
               )}
             </div>
-            {section === 'Evolución' ? (
+            {inAccounts !== !!v.holdings ? (
+              failed ? null : (
+                <p role="status">Cargando datos…</p>
+              )
+            ) : section === 'Evolución' ? (
               <Evolution
                 key={currency}
                 view={v}
@@ -344,8 +385,16 @@ export default function Dashboard({ sync }: { sync: boolean }) {
               </>
             ) : page === 'Movimientos' ? (
               movements(v, filters, setFilters, batch, refresh)
-            ) : page === 'Cuentas' ? (
-              accounts(v, browse)
+            ) : inAccounts ? (
+              <Accounts
+                key={currency}
+                v={v}
+                hidden={hidden}
+                detail={page === 'Detalle'}
+                selected={bank}
+                inspect={inspect}
+                browse={(name) => browse({ bank: name })}
+              />
             ) : (
               bizum(v, filters.query, (query) => setFilters({ query }))
             )}
