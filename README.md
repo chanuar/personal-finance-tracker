@@ -26,6 +26,7 @@ The dashboard opens the latest month with booked transactions, preferring EUR. S
 - **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
 - **Movimientos** filters by bank, category, type and search text. Search includes Bizum contacts and personal descriptions. The spending and income filters show adjusted totals alongside original amounts.
 - **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
+- **Suscripciones** lists active plans across months for the selected currency. Add a plan by hand or review a suggestion. The monthly average spreads the estimated annual cost across twelve months. Archiving only stops local tracking.
 - **Bizum** shows incoming and outgoing payments and shared purchases. Search by sender or recipient when the bank provides a name. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation and its description. Both actions preserve the original bank records.
 
 Open a transaction and choose **Añadir descripción** to add a personal label. Each link has its own description, editable from either side. Clear the field and save to remove it. Descriptions stay in local SQLite and do not affect classification or totals.
@@ -70,6 +71,8 @@ npm run bank
 Open [bank settings](https://localhost:3000/?settings=1) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
 
 **Cuentas** shows the last successful sync and consent status for each connected bank. If one bank fails, the page identifies it and refreshes the others. While the browser is offline, you can still browse stored history with the local server running. Automatic checks resume when connectivity returns.
+
+Subscription suggestions use the last two eligible charges from the same bank and merchant within 25 months. They allow four days of date variation and a 10% price change for monthly, quarterly, semiannual or yearly payments. Suggestions require confirmation. Forecasts use the saved price and billing date until you edit or archive the plan. They never create transactions or contact the provider.
 
 While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
 
