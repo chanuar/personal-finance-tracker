@@ -26,7 +26,7 @@ The dashboard opens the latest month with booked transactions, preferring EUR. S
 - **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
 - **Evolución** uses the same monthly totals as Resumen. **Tendencia** plots up to 3, 6 or 12 calendar months as bars or lines. Months without booked entries appear as gaps. Choose a month to open its summary. **Comparar** shows how income, spending, savings, net cash flow and categories changed between two recorded months in the same currency. The current month can still change.
 - **Movimientos** filters by bank, category, type and search text. Search includes Bizum contacts and personal descriptions. The spending and income filters show adjusted totals alongside original amounts.
-- **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
+- **Cuentas** opens on **Reparto**. Select a bank or a month in its history to open **Detalle**. The charts use the last observed balance per month and currency, from a bank snapshot or a Trade Republic statement. Missing balances stay blank. A partial total includes only banks with a balance for every account in that currency. **Actividad** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
 - **Suscripciones** lists active plans across months for the selected currency. Add a plan by hand or review a suggestion. The monthly average spreads the estimated annual cost across twelve months. Archiving only stops local tracking.
 - **Bizum** shows incoming and outgoing payments and shared purchases. Search by sender or recipient when the bank provides a name. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation and its description. Both actions preserve the original bank records.
 
@@ -72,6 +72,8 @@ npm run bank
 ```
 
 Open [bank settings](https://localhost:3000/?settings=1) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
+
+The dates beside each balance matter. Booked and available balances can differ, and a snapshot can predate the end of the month. Balance changes can therefore differ from the net movement of booked funds. Months with only a balance appear in **Cuentas** without creating transactions in **Resumen** or **Evolución**.
 
 **Cuentas** shows the last successful sync and consent status for each connected bank. If one bank fails, the page identifies it and refreshes the others. While the browser is offline, you can still browse stored history with the local server running. Automatic checks resume when connectivity returns.
 
