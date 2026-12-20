@@ -1,5 +1,6 @@
 import {
   dashboard,
+  evolution,
   editBizum,
   editCategories,
   editLink,
@@ -95,6 +96,8 @@ export async function POST(request: Request) {
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
+    (body.evolution !== undefined &&
+      (body.evolution !== true || !body.currency || body.month !== undefined)) ||
     (body.month !== undefined && !validMonth(body.month)) ||
     (body.currency !== undefined &&
       (typeof body.currency !== 'string' || !/^[A-Z]{3}$/.test(body.currency)))
@@ -104,7 +107,11 @@ export async function POST(request: Request) {
     const db = openDatabase(storagePaths().database);
     try {
       db.$client.pragma('query_only = ON');
-      const report = hasFinancialSchema(db) ? dashboard(db, body.month, body.currency) : null;
+      const report = !hasFinancialSchema(db)
+        ? null
+        : body.evolution
+          ? evolution(db, body.currency)
+          : dashboard(db, body.month, body.currency);
       return Response.json(report, { headers: { 'Cache-Control': 'private, no-store' } });
     } finally {
       db.$client.close();

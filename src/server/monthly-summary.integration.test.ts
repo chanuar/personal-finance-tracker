@@ -2,7 +2,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
 import { setClassification } from './classification';
-import { dashboard, editCategories, editLink } from './dashboard';
+import { dashboard, editCategories, editLink, evolution } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries, monthlySummary } from './monthly-summary';
@@ -94,6 +94,15 @@ test('applies several repayments to the original meal and counts only the unallo
     { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
   ]);
   const december = dashboard(db, '2026-12')!;
+  expect(evolution(db, 'EUR')).toMatchObject([
+    {
+      month: '2026-12',
+      expensesMinor: 2000,
+      cashFlowMinor: -4000,
+      spendingByCategory: [{ category: 'Comida', amountMinor: 2000 }],
+    },
+    { month: '2027-01', incomeMinor: 500, expensesMinor: 1200, cashFlowMinor: 1300 },
+  ]);
   expect(december.rows.find((r) => r.bizum)).toMatchObject({
     name: 'Bizum · Reembolso',
     category: 'Reembolso',

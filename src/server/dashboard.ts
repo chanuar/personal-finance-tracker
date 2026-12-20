@@ -57,6 +57,34 @@ const labels = {
   expense: 'Cargo sin descripción',
 };
 
+function categoryName(entry: Entry) {
+  if (entry.category) return entry.category;
+  if (entry.bizum && entry.amountMinor > 0 && entry.allocated === entry.amountMinor)
+    return 'Reembolso';
+  if (entry.kind === 'expense' || entry.categoryOrigin === 'manual') return 'Sin categoría';
+  return entry.bizum && entry.kind === 'income' ? 'Bizum' : labels[entry.kind];
+}
+
+export function evolution(db: Database, currency: string) {
+  return db.transaction((tx) => {
+    const months = tx.all<{ month: string }>(sql`
+      select distinct substr(booking_date,1,7) as month from ${transactions}
+      where status='booked' and currency=${currency} order by month
+    `);
+    const { ownDebits } = reviewTransfers(tx);
+    return months.map(({ month }) => {
+      const entries = monthlyEntries(tx, month, ownDebits)
+        .filter((entry) => entry.currency === currency)
+        .map((entry) => ({ ...entry, category: categoryName(entry) }));
+      const { incomeMinor, expensesMinor, savingsMinor, cashFlowMinor, spendingByCategory } =
+        summarize(entries)[0]!;
+      return { month, incomeMinor, expensesMinor, savingsMinor, cashFlowMinor, spendingByCategory };
+    });
+  });
+}
+
+export type EvolutionMonth = ReturnType<typeof evolution>[number];
+
 function title(entry: Entry) {
   if (entry.exchange) return 'Cambio de divisas';
   if (entry.topUp) return 'Recarga de Revolut';
@@ -186,15 +214,7 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
           ? (matches.get(entry.merchant) ?? []).filter((id) => id !== entry.id).length
           : null,
         variable: /^(casa|vivienda|alquiler|hipoteca)$/i.test(category ?? '') ? 0 : spend,
-        category:
-          category ??
-          (bizum && amountMinor > 0 && allocated === amountMinor
-            ? 'Reembolso'
-            : kind === 'expense' || entry.categoryOrigin === 'manual'
-              ? 'Sin categoría'
-              : bizum && kind === 'income'
-                ? 'Bizum'
-                : labels[kind]),
+        category: categoryName(entry),
         links: links
           .filter((l) => l.source === entry.id)
           .map(({ target, bank, date, amount, ref, note }) => ({

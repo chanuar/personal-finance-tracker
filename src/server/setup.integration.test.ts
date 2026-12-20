@@ -50,6 +50,69 @@ test('requires a local origin for dashboard reads and disables caching', async (
 });
 
 const origin = 'https://localhost:3000';
+test('returns only monthly totals for the requested currency and leaves gaps in history', async () => {
+  vi.stubEnv('LOCAL_BANK_HTTPS', '1');
+  const db = openDatabase(storagePaths().database);
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts)
+      .values(['EUR', 'USD'].map((currency) => ({ bankId: 1, name: currency, currency })))
+      .run();
+    const row = {
+      accountId: 1,
+      currency: 'EUR',
+      status: 'booked',
+      bookingDate: '2024-12-01',
+      amountMinor: -1700,
+      description: 'Café',
+      note: 'Private note',
+      counterparty: 'Café',
+    } as const;
+    db.insert(transactions)
+      .values([
+        row,
+        { ...row, bookingDate: '2025-01-01', status: 'pending' },
+        { ...row, bookingDate: '2025-01-01', accountId: 2, currency: 'USD' },
+        { ...row, bookingDate: '2025-02-01', amountMinor: 900, kindOverride: 'investment' },
+      ])
+      .run();
+  } finally {
+    db.$client.close();
+  }
+  const read = (extra: object, from = origin) =>
+    POST(
+      new Request(origin + '/api/dashboard', {
+        method: 'POST',
+        headers: { host: 'localhost:3000', origin: from, 'content-type': 'application/json' },
+        body: JSON.stringify({ evolution: true, ...extra }),
+      }),
+    );
+  expect((await read({})).status).toBe(400);
+  expect((await read({ currency: 'EUR', month: '2025-02' })).status).toBe(400);
+  expect((await read({ currency: 'EUR' }, 'https://outside.test')).status).toBe(403);
+  const response = await read({ currency: 'EUR' });
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  expect(await response.json()).toEqual([
+    {
+      month: '2024-12',
+      incomeMinor: 0,
+      expensesMinor: 1700,
+      savingsMinor: -1700,
+      cashFlowMinor: -1700,
+      spendingByCategory: [{ category: 'Restauración', amountMinor: 1700 }],
+    },
+    {
+      month: '2025-02',
+      incomeMinor: 0,
+      expensesMinor: 0,
+      savingsMinor: 0,
+      cashFlowMinor: 900,
+      spendingByCategory: [],
+    },
+  ]);
+});
+
 const patch = async (body: object, from = origin) =>
   (
     await PATCH(
