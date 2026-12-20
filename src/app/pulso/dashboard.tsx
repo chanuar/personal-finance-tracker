@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Report } from '../../server/dashboard';
 import AutoSync from '../auto-sync';
 import Chart from './chart';
+import Subscriptions from './subscriptions';
 import { StatementImport } from './statement-import';
 import { detail, Sheet, type Detail } from './detail';
 import { readReport, useLinkEditor } from './link-editor';
@@ -18,6 +19,7 @@ const tabs = [
   ['Movimientos', 'list'],
   ['Cuentas', 'bank'],
   ['Bizum', 'swap'],
+  ['Suscripciones', 'repeat'],
 ] as const;
 type Page = (typeof tabs)[number][0];
 const settings = (
@@ -259,27 +261,31 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             {status}
             <div className={'between' + (page === 'Resumen' ? '' : ' view-head')}>
               <h1 id="page-title">{page}</h1>
-              <div className="month">
-                <button
-                  className="icon"
-                  disabled={index >= months.length - 1}
-                  aria-label="Mes anterior"
-                  onClick={() => change({ currency, month: months[index + 1] })}
-                >
-                  {icon('prev', 16)}
-                </button>
-                <span aria-live="polite">{label}</span>
-                <button
-                  className="icon"
-                  disabled={index === 0}
-                  aria-label="Mes siguiente"
-                  onClick={() => change({ currency, month: months[index - 1] })}
-                >
-                  {icon('next', 16)}
-                </button>
-              </div>
+              {page !== 'Suscripciones' && (
+                <div className="month">
+                  <button
+                    className="icon"
+                    disabled={index >= months.length - 1}
+                    aria-label="Mes anterior"
+                    onClick={() => change({ currency, month: months[index + 1] })}
+                  >
+                    {icon('prev', 16)}
+                  </button>
+                  <span aria-live="polite">{label}</span>
+                  <button
+                    className="icon"
+                    disabled={index === 0}
+                    aria-label="Mes siguiente"
+                    onClick={() => change({ currency, month: months[index - 1] })}
+                  >
+                    {icon('next', 16)}
+                  </button>
+                </div>
+              )}
             </div>
-            {page === 'Resumen' ? (
+            {page === 'Suscripciones' ? (
+              <Subscriptions key={currency} view={v} hidden={hidden} version={version} />
+            ) : page === 'Resumen' ? (
               <>
                 <div className="overview">
                   {metrics.map(([name, value, symbol, action]) => (
