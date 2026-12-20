@@ -24,6 +24,7 @@ Open **[the local app](http://127.0.0.1:3000)**. Before the database is ready, t
 The dashboard opens the latest month with booked transactions, preferring EUR. Switch currencies to see separate totals. Month navigation skips months without activity in the selected currency.
 
 - **Resumen** shows spending, income, savings and net cash flow. Switch between bars and lines. Select a day to inspect it, or use the arrow keys and Enter. **Sin vivienda** excludes expenses categorized as Casa, Vivienda, Alquiler or Hipoteca.
+- **Evolución** uses the same monthly totals as Resumen. **Tendencia** plots up to 3, 6 or 12 calendar months as bars or lines. Months without booked entries appear as gaps. Choose a month to open its summary. **Comparar** shows how income, spending, savings, net cash flow and categories changed between two recorded months in the same currency. The current month can still change.
 - **Movimientos** filters by bank, category, type and search text. Search includes Bizum contacts and personal descriptions. The spending and income filters show adjusted totals alongside original amounts.
 - **Cuentas** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
 - **Suscripciones** lists active plans across months for the selected currency. Add a plan by hand or review a suggestion. The monthly average spreads the estimated annual cost across twelve months. Archiving only stops local tracking.
