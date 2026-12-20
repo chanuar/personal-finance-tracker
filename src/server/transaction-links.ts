@@ -19,6 +19,7 @@ type Pair = {
   debitBank: string;
   creditBank: string;
   sameDay: number;
+  manual: number;
 };
 
 function mentionsAccount(text: string | null, hash: string | null) {
@@ -59,12 +60,44 @@ function evidence(pair: Pair) {
   }
 }
 
-export function transferSuggestions(db: Pick<Database, 'all'>) {
+export function isOwnTopUp(bank: string, description: string | null) {
+  return (
+    process.env.REVOLUT_OWN_TOPUPS === 'true' &&
+    bank === 'Revolut' &&
+    /^(?:(?:APPLE PAY|GOOGLE PAY|CARD) )?TOP ?UP(?: BY\b|$)|^RECARGA(?: CON TARJETA\b|$)/.test(
+      normalize(description),
+    )
+  );
+}
+
+function cardDebits(pairs: Pair[]) {
+  const byCredit = Map.groupBy(pairs, (p) => p.creditId);
+  const byDebit = Map.groupBy(pairs, (p) => p.debitId);
+  const result = new Set<number>();
+  // Only closed groups with equal counts can balance without picking arbitrary pairs.
+  const groups = Map.groupBy(byDebit.values(), (matches) =>
+    matches.map((p) => p.creditId).join(','),
+  );
+  for (const group of groups.values()) {
+    const credits = group[0]!;
+    if (
+      credits.length === group.length &&
+      credits.every((p) => byCredit.get(p.creditId)!.length === group.length)
+    )
+      for (const matches of group) result.add(matches[0]!.debitId);
+  }
+  return result;
+}
+
+export function reviewTransfers(db: Pick<Database, 'all'>) {
   const pairs = db.all<Pair>(sql`
     select d.id as debitId, c.id as creditId, d.details as debitText, c.details as creditText,
       d.counterparty as debitParty, c.counterparty as creditParty,
       a.iban_hash as debitHash, b.iban_hash as creditHash, bank.name as creditBank,
-      source.name as debitBank, d.booking_date = c.booking_date as sameDay
+      source.name as debitBank, d.booking_date = c.booking_date as sameDay,
+      (c.kind_override is not null or d.kind_override is not null
+        or c.category_origin is 'manual' or d.category_origin is 'manual'
+        or c.category_cleared or d.category_cleared) as manual
     from ${postingsWithDetails} d join ${postingsWithDetails} c
       on c.currency = d.currency and c.amount_minor = -d.amount_minor and d.account_id <> c.account_id
       and c.booking_date between date(d.booking_date, '-5 days') and date(d.booking_date, '+5 days')
@@ -77,18 +110,34 @@ export function transferSuggestions(db: Pick<Database, 'all'>) {
       and not exists (select 1 from ${transactionLinks} where debit_id = d.id or credit_id = c.id)
     order by d.id,c.id
   `);
+  const cards: Pair[] = [];
   const counts = new Map<number, number>();
   const suggestions = pairs.flatMap((pair) => {
     const reason = evidence(pair);
     if (!reason) return [];
+    if (
+      reason === 'top-up' &&
+      !pair.manual &&
+      pair.debitBank !== pair.creditBank &&
+      isOwnTopUp(pair.creditBank, pair.creditText) &&
+      /^(?:(?:TRANSACCION|PAGO|COMPRA) (?:CON )?)?(?:TARJETA|CARD PAYMENT) REVOLUT(?: \d+)?$/.test(
+        normalize(pair.debitText),
+      )
+    )
+      cards.push(pair);
     const { debitId, creditId } = pair;
     for (const id of [debitId, creditId]) counts.set(id, (counts.get(id) ?? 0) + 1);
     return [{ debitId, creditId, reason }];
   });
-  return suggestions.map((pair) => ({
+  const pending = suggestions.map((pair) => ({
     ...pair,
     ambiguous: counts.get(pair.debitId)! > 1 || counts.get(pair.creditId)! > 1,
   }));
+  return { ownDebits: cardDebits(cards), suggestions: pending };
+}
+
+export function transferSuggestions(db: Pick<Database, 'all'>) {
+  return reviewTransfers(db).suggestions;
 }
 
 function validId(id: number) {

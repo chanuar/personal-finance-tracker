@@ -234,7 +234,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           <details>
             <summary>Desvincular traspaso</summary>
             <p>
-              Los dos movimientos volverán a contabilizarse por separado.
+              Se quitará el vínculo. Las reglas automáticas seguirán aplicándose.
               {linked.note ? ' También se borrará la descripción del vínculo.' : ''}
             </p>
             <button

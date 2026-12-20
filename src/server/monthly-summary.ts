@@ -2,6 +2,7 @@ import 'server-only';
 
 import { eq, sql } from 'drizzle-orm';
 import { classify, exchangePattern, normalize, postingsWithDetails } from './classification';
+import { isOwnTopUp, reviewTransfers } from './transaction-links';
 import type { openDatabase } from './database/client';
 import {
   accounts,
@@ -73,7 +74,11 @@ function exchanges(rows: Entry[]) {
   return ids;
 }
 
-export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string) {
+export function monthlyEntries(
+  db: Pick<Database, 'transaction'>,
+  month: string,
+  ownDebits?: Set<number>,
+) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid month');
   const start = month + '-01';
   return db.transaction((tx) => {
@@ -110,12 +115,23 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
       order by t.currency, t.booking_date, t.id
     `);
     const converted = exchanges(rows);
+    const funded =
+      ownDebits ??
+      (process.env.REVOLUT_OWN_TOPUPS === 'true'
+        ? reviewTransfers(tx).ownDebits
+        : new Set<number>());
     return rows.map((row) => {
       const { id, currency, amountMinor, allocated } = row;
       const { kind: inferred, bizum, merchant, suggestion } = classify(row);
       const manual = row.categoryCleared || row.categoryOrigin === 'manual';
+      const topUp =
+        !manual &&
+        !row.kindOverride &&
+        !allocated &&
+        !bizum &&
+        (funded.has(id) || (amountMinor > 0 && isOwnTopUp(row.bank, row.description)));
       const exchange = converted.has(id);
-      const kind = row.transfer || exchange ? ('transfer' as const) : inferred;
+      const kind = row.transfer || topUp || exchange ? ('transfer' as const) : inferred;
       const possibleBizum = kind === 'income' && !bizum && !!row.possibleBizum;
       const flow = kind === 'transfer' ? 0 : amountMinor;
       const remaining = flow < 0 ? flow + allocated : flow - allocated;
@@ -137,6 +153,7 @@ export function monthlyEntries(db: Pick<Database, 'transaction'>, month: string)
             : null,
         note: row.note,
         kind,
+        topUp,
         exchange,
         bank: row.bank,
         date: row.date,

@@ -25,7 +25,10 @@ beforeEach(() => {
     .run();
 });
 
-afterEach(() => db.$client.close());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  db.$client.close();
+});
 
 const entry = {
   accountId: 1,
@@ -412,6 +415,43 @@ function addWallet() {
     ])
     .run();
 }
+
+test('excludes owned top-ups and balanced card charges across months without inventing links', () => {
+  vi.stubEnv('REVOLUT_OWN_TOPUPS', 'true');
+  addWallet();
+  const debit = { ...entry, amountMinor: -1700, description: 'Transacción con tarjeta Revolut' };
+  const credit = {
+    ...entry,
+    accountId: 4,
+    bookingDate: '2027-01-02',
+    amountMinor: 1700,
+    description: 'Apple Pay top-up by card',
+  };
+  db.insert(transactions)
+    .values([
+      debit,
+      debit,
+      credit,
+      { ...credit, amountMinor: 900, description: 'Recarga con tarjeta' },
+      { ...credit, amountMinor: 400, description: 'Bizum recarga' },
+      { ...credit, amountMinor: 300, kindOverride: 'refund' },
+      { ...debit, description: 'Tarjeta Revolut Premium' },
+    ])
+    .run();
+  expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5100);
+  expect(monthlySummary(db, '2027-01')[0]).toMatchObject({
+    incomeMinor: 400,
+    refundsMinor: 300,
+    cashInMinor: 700,
+  });
+  db.insert(transactions).values(credit).run();
+  const report = dashboard(db, '2026-12')!;
+  expect(report.totals).toMatchObject({ expensesMinor: 1700, cashOutMinor: 1700 });
+  expect(report.rows.filter((r) => r.kind === 'transfer')).toHaveLength(2);
+  expect(report.rows.every((r) => !r.transfer && !r.links.length)).toBe(true);
+  expect(dashboard(db)!.rows.filter((r) => r.name === 'Recarga de Revolut')).toHaveLength(3);
+  expect(db.select().from(transactionLinks).all()).toEqual([]);
+});
 
 test('requires a unique Revolut exchange with both currencies and keeps the original amounts', () => {
   addWallet();

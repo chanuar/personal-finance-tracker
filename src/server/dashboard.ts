@@ -19,7 +19,12 @@ import {
   transactionLinkNotes,
 } from './database/schema';
 import { monthlyEntries, summarize } from './monthly-summary';
-import { linkTransactions, transferSuggestions, unlinkTransactions } from './transaction-links';
+import {
+  linkTransactions,
+  reviewTransfers,
+  transferSuggestions,
+  unlinkTransactions,
+} from './transaction-links';
 
 type Database = ReturnType<typeof openDatabase>;
 type Entry = ReturnType<typeof monthlyEntries>[number];
@@ -41,8 +46,6 @@ function categoryOptions(tx: Pick<Database, 'select'>) {
       .map((name) => ({ name, color: null })),
   ].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
-const uniqueTransfers = (db: Pick<Database, 'all'>) =>
-  transferSuggestions(db).filter((p) => !p.ambiguous);
 
 const labels = {
   transfer: 'Traspaso propio',
@@ -56,6 +59,7 @@ const labels = {
 
 function title(entry: Entry) {
   if (entry.exchange) return 'Cambio de divisas';
+  if (entry.topUp) return 'Recarga de Revolut';
   if (entry.kind === 'transfer') return labels.transfer;
   if (entry.bizum) return entry.amountMinor > 0 ? 'Bizum recibido' : 'Bizum enviado';
   if (entry.possibleBizum) return 'Posible Bizum';
@@ -105,7 +109,8 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
     const months = periods.filter((p) => p.currency === currency).map((p) => p.month);
     const month = requestedMonth ?? months[0];
     if (!month || !currency || !months.includes(month)) return null;
-    const entries = monthlyEntries(tx, month)
+    const { ownDebits, suggestions: candidates } = reviewTransfers(tx);
+    const entries = monthlyEntries(tx, month, ownDebits)
       .filter((e) => e.currency === currency)
       .reverse();
     const [totals] = summarize(entries);
@@ -115,7 +120,7 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
     const history = new Map([[month, entries]]);
     function related(target: number, date: string) {
       const period = date.slice(0, 7);
-      if (!history.has(period)) history.set(period, monthlyEntries(tx, period));
+      if (!history.has(period)) history.set(period, monthlyEntries(tx, period, ownDebits));
       return history.get(period)!.find((e) => e.id === target)!;
     }
     function purchase(target: number, date: string) {
@@ -126,16 +131,19 @@ export function dashboard(db: Database, requestedMonth?: string, requestedCurren
       number,
       { ref: string; bank: string; date: string; topUp: boolean }
     >();
-    for (const { creditId, debitId, reason } of uniqueTransfers(tx)) {
+    for (const { creditId, debitId, reason, ambiguous } of candidates) {
+      if (ambiguous) continue;
       for (const [source, target] of [
         [creditId, debitId],
         [debitId, creditId],
       ] as const) {
-        if (!positions.has(source)) continue;
+        const index = positions.get(source);
+        if (index === undefined || entries[index]!.kind === 'transfer') continue;
         const { date } = tx.get<{ date: string }>(
           sql`select booking_date as date from ${transactions} where id=${target}`,
         )!;
         const other = related(target, date);
+        if (other.kind === 'transfer') continue;
         suggestions.set(source, {
           ref: reference(other),
           bank: other.bank,
@@ -391,7 +399,11 @@ export function editLink(db: Database, edit: LinkEdit) {
     if (edit.action === 'transfer') {
       if (
         amountMinor !== credit.amountMinor ||
-        !uniqueTransfers(tx).some((p) => p.debitId === debitId && p.creditId === creditId)
+        credit.kind === 'transfer' ||
+        debit.kind === 'transfer' ||
+        !transferSuggestions(tx).some(
+          (p) => !p.ambiguous && p.debitId === debitId && p.creditId === creditId,
+        )
       )
         return false;
       linkTransactions(tx, [{ debitId, creditId, amountMinor, kind: 'transfer' }]);
