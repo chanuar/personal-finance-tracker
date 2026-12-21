@@ -23,6 +23,7 @@ function redirect(location: string, secret?: string) {
 
 async function handle(request: NextRequest) {
   const post = request.method === 'POST';
+  if (!post && request.method !== 'GET') return new Response(null, { status: 405, headers });
   if (
     process.env.LOCAL_BANK_HTTPS !== '1' ||
     request.headers.get('host') !== 'localhost:3000' ||

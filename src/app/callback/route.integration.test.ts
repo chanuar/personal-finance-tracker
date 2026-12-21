@@ -123,6 +123,9 @@ test.each(['mobile', 'desktop'])(
     const cookie = setCookie.split(';')[0]!;
     const { state } = JSON.parse(String(send.mock.calls[2]![1]?.body));
     const url = callback + '?code=private%2Btest&state=' + state;
+    const probe = await GET(new NextRequest(url, { method: 'HEAD', headers: { cookie, host } }));
+    expect(probe.status).toBe(405);
+    expect(send).toHaveBeenCalledTimes(3);
     const result =
       mode === 'mobile'
         ? await post({ action: 'mobile', callback: url }, { cookie })

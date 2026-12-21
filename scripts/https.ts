@@ -17,8 +17,6 @@ async function start() {
   await app.prepare();
   const handle = app.getRequestHandler();
   server.on('request', (request, response) => {
-    response.setHeader('Referrer-Policy', 'same-origin');
-    response.setHeader('X-Frame-Options', 'DENY');
     if (
       request.headers.host !== 'localhost:3000' ||
       !request.url?.startsWith('/') ||
