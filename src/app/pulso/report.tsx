@@ -49,9 +49,10 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
   const rows = hidden
     ? report.rows.map((r) => ({
         ...r,
+        name: r.bizum ? 'Bizum' : r.kind === 'transfer' ? 'Traspaso propio' : 'Movimiento',
         person: null,
         note: null,
-        links: r.links.map((link) => ({ ...link, note: null, person: null })),
+        links: r.links.map((link) => ({ ...link, note: null, person: null, purchase: undefined })),
       }))
     : report.rows;
   const monthName = new Date(month + '-01T12:00:00').toLocaleDateString('es-ES', { month: 'long' });

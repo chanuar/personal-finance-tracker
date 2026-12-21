@@ -232,7 +232,8 @@ test('reconciles daily values, filtered totals and shared purchases without chan
       '2 movimientos',
     );
     const masked = view(data, true, vi.fn());
-    expect(JSON.stringify(masked.rows)).not.toMatch(/Ejemplo|Equipo norte|semanal/);
+    expect(JSON.stringify(visible.rows)).toContain('Cafe');
+    expect(JSON.stringify(masked.rows)).not.toMatch(/Cafe|Ejemplo|Equipo norte|semanal/);
     expect(renderToStaticMarkup(bizum(masked, 'lia'))).toContain('Sin movimientos');
     expect(renderToStaticMarkup(bizum(masked))).not.toContain('€');
     expect(renderToStaticMarkup(movements(masked, {}, vi.fn()))).not.toContain('€');
