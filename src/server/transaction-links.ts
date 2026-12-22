@@ -136,10 +136,6 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
   return { ownDebits: cardDebits(cards), suggestions: pending };
 }
 
-export function transferSuggestions(db: Pick<Database, 'all'>) {
-  return reviewTransfers(db).suggestions;
-}
-
 function validId(id: number) {
   return Number.isSafeInteger(id) && id > 0;
 }

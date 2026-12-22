@@ -20,12 +20,7 @@ import {
 } from './database/schema';
 import { accountBalances } from './account-balances';
 import { monthlyEntries, summarize } from './monthly-summary';
-import {
-  linkTransactions,
-  reviewTransfers,
-  transferSuggestions,
-  unlinkTransactions,
-} from './transaction-links';
+import { linkTransactions, reviewTransfers, unlinkTransactions } from './transaction-links';
 
 type Database = ReturnType<typeof openDatabase>;
 type Entry = ReturnType<typeof monthlyEntries>[number];
@@ -160,7 +155,7 @@ export function dashboard(
       .reverse();
     const [totals] = summarize(entries, holdings ? currency : undefined);
     if (!totals) return null;
-    const links = monthLinks(tx, month, currency);
+    const links = Map.groupBy(monthLinks(tx, month, currency), (link) => link.source);
     const positions = new Map(entries.map((e, i) => [e.id, i]));
     const history = new Map([[month, entries]]);
     function related(target: number, date: string) {
@@ -201,16 +196,17 @@ export function dashboard(
     const rows = entries.map((entry, index) => {
       const { amountMinor, bank, date, kind, bizum, allocated, flow, income, spend, category } =
         entry;
+      const transfer = suggestions.get(entry.id);
       return {
         index,
         ref: reference(entry),
         person: entry.person,
         note: entry.note,
-        transfer: suggestions.get(entry.id),
+        transfer,
         name:
-          amountMinor > 0 && suggestions.get(entry.id)?.topUp
+          amountMinor > 0 && transfer?.topUp
             ? 'Recarga de Revolut'
-            : entry.bizum && entry.amountMinor > 0 && entry.allocated > 0
+            : bizum && amountMinor > 0 && allocated > 0
               ? 'Bizum · Reembolso'
               : title(entry),
         amount: amountMinor,
@@ -219,7 +215,7 @@ export function dashboard(
         kind,
         bizum,
         bizumConfirmed: entry.bizumConfirmed,
-        possibleBizum: entry.possibleBizum && !suggestions.has(entry.id),
+        possibleBizum: entry.possibleBizum && !transfer,
         allocated,
         flow,
         income,
@@ -232,19 +228,17 @@ export function dashboard(
           : null,
         variable: /^(casa|vivienda|alquiler|hipoteca)$/i.test(category ?? '') ? 0 : spend,
         category: categoryName(entry),
-        links: links
-          .filter((l) => l.source === entry.id)
-          .map(({ target, bank, date, amount, ref, note }) => ({
-            ref,
-            otherRef: kind === 'transfer' ? reference(related(target, date)) : undefined,
-            note,
-            person: amount > 0 && kind !== 'transfer' ? related(target, date).person : null,
-            purchase: entry.bizum && amount < 0 ? purchase(target, date) : undefined,
-            index: positions.get(target) ?? null,
-            bank,
-            date,
-            amount,
-          })),
+        links: (links.get(entry.id) ?? []).map(({ target, bank, date, amount, ref, note }) => ({
+          ref,
+          otherRef: kind === 'transfer' ? reference(related(target, date)) : undefined,
+          note,
+          person: amount > 0 && kind !== 'transfer' ? related(target, date).person : null,
+          purchase: bizum && amount < 0 ? purchase(target, date) : undefined,
+          index: positions.get(target) ?? null,
+          bank,
+          date,
+          amount,
+        })),
       };
     });
     const connections = bankNames.flatMap((bank) => {
@@ -417,9 +411,12 @@ export type LinkEdit = {
 
 export function editLink(db: Database, edit: LinkEdit) {
   return db.transaction((tx) => {
-    const credits = monthlyEntries(tx, edit.month);
+    const review = edit.action === 'transfer' ? reviewTransfers(tx) : undefined;
+    const credits = monthlyEntries(tx, edit.month, review?.ownDebits);
     const debits =
-      edit.month === edit.purchaseMonth ? credits : monthlyEntries(tx, edit.purchaseMonth);
+      edit.month === edit.purchaseMonth
+        ? credits
+        : monthlyEntries(tx, edit.purchaseMonth, review?.ownDebits);
     const credit = credits.find((e) => reference(e) === edit.credit);
     const debit = debits.find((e) => reference(e) === edit.debit);
     const amountMinor = edit.amount;
@@ -435,12 +432,12 @@ export function editLink(db: Database, edit: LinkEdit) {
       return false;
     const debitId = debit.id,
       creditId = credit.id;
-    if (edit.action === 'transfer') {
+    if (review) {
       if (
         amountMinor !== credit.amountMinor ||
         credit.kind === 'transfer' ||
         debit.kind === 'transfer' ||
-        !transferSuggestions(tx).some(
+        !review.suggestions.some(
           (p) => !p.ambiguous && p.debitId === debitId && p.creditId === creditId,
         )
       )

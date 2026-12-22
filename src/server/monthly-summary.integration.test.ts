@@ -6,7 +6,7 @@ import { dashboard, editCategories, editLink, evolution } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries, monthlySummary } from './monthly-summary';
-import { linkTransactions, transferSuggestions, unlinkTransactions } from './transaction-links';
+import { linkTransactions, reviewTransfers, unlinkTransactions } from './transaction-links';
 
 vi.mock('server-only', () => ({}));
 
@@ -401,14 +401,14 @@ test('suggests cross-month top-ups, flags repeated amounts and excludes only con
       { ...credit, status: 'pending' },
     ])
     .run();
-  expect(transferSuggestions(db)).toEqual([
+  expect(reviewTransfers(db).suggestions).toEqual([
     { debitId: 1, creditId: 2, reason: 'top-up', ambiguous: true },
     { debitId: 4, creditId: 2, reason: 'top-up', ambiguous: true },
   ]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
   expect(dashboard(db, '2027-01')!.rows.every((r) => !r.transfer)).toBe(true);
   linkTransactions(db, [{ debitId: 1, creditId: 2, amountMinor: 2500, kind: 'transfer' }]);
-  expect(transferSuggestions(db)).toEqual([]);
+  expect(reviewTransfers(db).suggestions).toEqual([]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5000);
   expect(monthlySummary(db, '2027-01')[0]?.incomeMinor).toBe(5000);
   expect(unlinkTransactions(db, 1, 2)).toBe(1);
@@ -556,6 +556,10 @@ test('only confirms a top-up against its unique card debit, even across months',
   } as const;
   expect(editLink(db, { ...edit, debit: dashboard(db, '2026-12')!.rows[0]!.ref })).toBe(false);
   expect(editLink(db, { ...edit, amount: 1233 })).toBe(false);
+  vi.stubEnv('REVOLUT_OWN_TOPUPS', 'true');
+  expect(editLink(db, edit)).toBe(false);
+  expect(db.select().from(transactionLinks).all()).toEqual([]);
+  vi.stubEnv('REVOLUT_OWN_TOPUPS', 'false');
   expect(editLink(db, edit)).toBe(true);
   expect(editLink(db, edit)).toBe(false);
   expect(dashboard(db)!.totals.incomeMinor).toBe(0);
@@ -592,7 +596,7 @@ test('requires further evidence than amounts and returns no account details', ()
       },
     ])
     .run();
-  expect(transferSuggestions(db)).toEqual([
+  expect(reviewTransfers(db).suggestions).toEqual([
     { debitId: 1, creditId: 2, reason: 'iban', ambiguous: false },
   ]);
 });
@@ -622,7 +626,7 @@ test('requires a common source bank and date before suggesting partial name matc
       { ...credit, description: 'Bizum Test' },
     ])
     .run();
-  expect(transferSuggestions(db)).toEqual([
+  expect(reviewTransfers(db).suggestions).toEqual([
     { debitId: 1, creditId: 2, reason: 'counterparty', ambiguous: false },
   ]);
 });
