@@ -194,6 +194,11 @@ try {
   assert.equal(await purchaseMonths.count(), 12);
   assert.equal(await purchaseMonths.last().getAttribute('value'), '2025-04');
   await page.locator('.choices button').filter({ hasText: 'Prueba' }).click();
+  const reimbursement = page.getByLabel('Importe a vincular (EUR)');
+  assert.equal(await reimbursement.inputValue(), '8,00');
+  await reimbursement.fill('8,001');
+  assert.equal(await button('Vincular reembolso').isDisabled(), true);
+  await reimbursement.fill('8.0');
   await scan('Reembolso');
   await click('Vincular reembolso');
   await wait('Reembolso vinculado');
@@ -216,7 +221,11 @@ try {
   await click('Suscripciones');
   await click('+ Añadir');
   await page.getByLabel('Servicio').fill('Nube');
-  await page.getByLabel('Cuota (EUR)').fill('7,50');
+  const fee = page.getByLabel('Cuota (EUR)');
+  await fee.fill('7,501');
+  await click('Guardar');
+  await wait('Revisa el importe y los decimales de la cuota.');
+  await fee.fill('7,50');
   await scan('Alta de suscripción');
   await click('Guardar');
   await wait('Suscripción guardada.');

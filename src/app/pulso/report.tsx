@@ -74,7 +74,16 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
     currency,
     useGrouping: 'always',
   });
-  const unit = 10 ** formatter.resolvedOptions().maximumFractionDigits!;
+  const digits = formatter.resolvedOptions().maximumFractionDigits!;
+  const unit = 10 ** digits;
+  const inputAmount = (value: number) => (value / unit).toFixed(digits).replace('.', ',');
+  function parseAmount(value: string) {
+    if (!/^\d+(?:[,.]\d+)?$/.test(value)) return 0;
+    const [whole, fraction = ''] = value.split(/[,.]/);
+    if (fraction.length > digits) return 0;
+    const result = Number(whole + fraction.padEnd(digits, '0'));
+    return Number.isSafeInteger(result) ? result : 0;
+  }
   const format = (value: number, signed = false) =>
     hidden ? '••••' : (signed && value > 0 ? '+' : '') + formatter.format(value / unit);
   const money = (value: number, signed = false) => (
@@ -163,6 +172,8 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
     groups,
     categories,
     format,
+    inputAmount,
+    parseAmount,
     unit,
     money,
     list,

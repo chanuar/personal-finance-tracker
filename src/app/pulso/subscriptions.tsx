@@ -36,7 +36,7 @@ export default function Subscriptions({
   hidden: boolean;
   version: number;
 }) {
-  const { currency, unit, money } = view;
+  const { currency, inputAmount, parseAmount, money } = view;
   const [report, setReport] = useState<SubscriptionReport>();
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
@@ -96,7 +96,6 @@ export default function Subscriptions({
     return error ? <p role="alert">{error}</p> : <p role="status">Cargando suscripciones…</p>;
   const active = report.items.filter((s) => s.state === 'active');
   const inactive = report.items.filter((s) => s.state !== 'active');
-  const digits = Math.log10(unit);
   const open = (plan: Draft) => {
     setError('');
     setNotice('');
@@ -156,15 +155,8 @@ export default function Subscriptions({
             onSubmit={(event) => {
               event.preventDefault();
               const fields = new FormData(event.currentTarget);
-              const price = String(fields.get('price')).trim().replace(',', '.');
-              const [whole, fraction = ''] = price.split('.');
-              const amountMinor = Number(whole + fraction.padEnd(digits, '0'));
-              if (
-                !/^\d+([.]\d+)?$/.test(price) ||
-                fraction.length > digits ||
-                !amountMinor ||
-                amountMinor > 1_000_000_000
-              ) {
+              const amountMinor = parseAmount(String(fields.get('price')).trim());
+              if (!amountMinor || amountMinor > 1_000_000_000) {
                 setError('Revisa el importe y los decimales de la cuota.');
                 return;
               }
@@ -196,13 +188,9 @@ export default function Subscriptions({
               <input
                 name="price"
                 inputMode="decimal"
-                placeholder={(0).toFixed(digits).replace('.', ',')}
+                placeholder={inputAmount(0)}
                 required
-                defaultValue={
-                  draft.amountMinor
-                    ? (draft.amountMinor / unit).toFixed(digits).replace('.', ',')
-                    : ''
-                }
+                defaultValue={draft.amountMinor ? inputAmount(draft.amountMinor) : ''}
               />
             </label>
             <label>

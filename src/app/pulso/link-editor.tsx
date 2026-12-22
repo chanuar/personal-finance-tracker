@@ -25,15 +25,6 @@ export async function readReport(
   return response.json();
 }
 
-function minor(value: string, unit: number) {
-  const digits = Math.log10(unit);
-  if (!/^\d+(?:[,.]\d+)?$/.test(value)) return 0;
-  const [whole, fraction = ''] = value.split(/[,.]/);
-  if (fraction.length > digits) return 0;
-  const result = Number(whole + fraction.padEnd(digits, '0'));
-  return Number.isSafeInteger(result) ? result : 0;
-}
-
 type Period = { month: string; currency: string };
 
 export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Detail) {
@@ -113,7 +104,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
   }
   function editor(v: View, r: Row) {
     if (hidden) return null;
-    const { month, currency, unit, format } = v;
+    const { month, currency, format } = v;
     function submit(
       action: LinkEdit['action'],
       target: { ref: string; date: string },
@@ -288,7 +279,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     );
     const purchase = purchases?.find((p) => p.ref === selected);
     const max = Math.min(r.income, purchase?.spend ?? 0);
-    const value = minor(amount, unit);
+    const value = v.parseAmount(amount);
     const term = fold(query.trim());
     const matches = purchases?.filter(
       (p) => matchesRow(p, term) || fold(date(p.date)).includes(term),
@@ -369,11 +360,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
                       aria-pressed={selected === p.ref}
                       onClick={() => {
                         select(p.ref);
-                        change(
-                          (Math.min(r.income, p.spend) / unit)
-                            .toFixed(Math.log10(unit))
-                            .replace('.', ','),
-                        );
+                        change(v.inputAmount(Math.min(r.income, p.spend)));
                       }}
                     >
                       <span>
