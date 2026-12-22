@@ -42,7 +42,7 @@
     "@types/react-dom": "^19.3.0",
     "axe-core": "^4.14.1",
     "drizzle-kit": "^0.31.11",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
@@ -54,6 +54,15 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.28.2"
+    },
+    "eslint-plugin-import@2.32.0": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-jsx-a11y@6.10.2": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-react@7.37.5": {
+      "eslint": "$eslint"
     }
   },
   "allowScripts": {
