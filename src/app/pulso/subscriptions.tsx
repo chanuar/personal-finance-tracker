@@ -43,6 +43,7 @@ export default function Subscriptions({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const start = useRef<HTMLButtonElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
   const editor = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
 
@@ -61,6 +62,10 @@ export default function Subscriptions({
     if (hidden) return;
     editor.current?.focus();
   }, [draft, hidden]);
+
+  useEffect(() => {
+    if (notice && document.activeElement === document.body) feedback.current?.focus();
+  }, [notice]);
 
   async function save(change: Change) {
     if (busy) return;
@@ -138,7 +143,11 @@ export default function Subscriptions({
         )}
       </div>
       {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p role="status" tabIndex={-1} ref={feedback}>
+          {notice}
+        </p>
+      )}
       {draft && !hidden && (
         <div className="link-editor plan">
           <form
@@ -241,10 +250,16 @@ export default function Subscriptions({
           {money(item.amountMinor)}
           {!hidden && (
             <div className="inline">
-              <button className="textlink" disabled={actionsDisabled} onClick={() => open(item)}>
+              <button
+                aria-label={'Editar ' + item.name}
+                className="textlink"
+                disabled={actionsDisabled}
+                onClick={() => open(item)}
+              >
                 Editar
               </button>
               <button
+                aria-label={'Archivar ' + item.name}
                 className="textlink secondary"
                 disabled={actionsDisabled}
                 onClick={() => void save({ action: 'archive', ref: item.ref })}
@@ -285,6 +300,7 @@ export default function Subscriptions({
               {!hidden && (
                 <div className="inline">
                   <button
+                    aria-label={'Revisar ' + item.name}
                     className="textlink"
                     disabled={actionsDisabled}
                     onClick={() => open(item)}
@@ -292,6 +308,7 @@ export default function Subscriptions({
                     Revisar
                   </button>
                   <button
+                    aria-label={'Descartar ' + item.name}
                     className="textlink secondary"
                     disabled={actionsDisabled}
                     onClick={() => void save({ action: 'dismiss', ref: item.ref })}
@@ -318,6 +335,7 @@ export default function Subscriptions({
                 onClick={() => void save({ action: 'restore', ref: item.ref })}
               >
                 {item.state === 'archived' ? 'Reactivar' : 'Recuperar sugerencia'}
+                <span className="sr-only"> {item.name}</span>
               </button>
             </div>
           ))}
