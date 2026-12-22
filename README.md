@@ -133,10 +133,11 @@ Each account uses one currency. Balances and transactions use signed integer min
 - Statement files are identified by their SHA-256 digest per account. Each row has its own source key so two identical purchases can coexist.
 - `transaction_links` pairs settled debits and credits in the same currency. An internal transfer must cover both entries in full across two accounts. Reimbursements can be partial and cannot exceed either entry. Remove and recreate a link in one database transaction to correct it.
 
-Run `npm run check` for formatting, lint, types and all tests. Run `npm run build` for the production build.
+Run `npm run check` for formatting, lint, types and Vitest. Run `npm run build` for the production build.
 
 - `npm run test:unit` checks configuration, statement parsing and money conversion.
 - `npm run test:integration` exercises temporary Git repositories, SQLite, PDF imports, consent and bank sync with synthetic data.
+- `npm run test:browser` runs the latest production build in Chromium against a temporary SQLite database on loopback. Install the browser once with `npx playwright install chromium --only-shell` and rebuild after app changes. The test imports a synthetic PDF, assigns a category, links a Bizum, checks the totals and privacy mode, and manages a subscription. It also checks keyboard navigation, focus, narrow layouts and automated WCAG rules with axe-core. Manual checks with assistive technology remain necessary.
 - `npm run check:history` checks the commits available locally for message format, private files and common credential patterns.
 
 The pre-commit hook checks the staged files and runs ESLint and Prettier. Use a short English [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) subject such as `fix(db): preserve account history`. The commit hook checks the format and the 72-character limit. The pre-push hook checks each outgoing commit and runs `npm run check`.

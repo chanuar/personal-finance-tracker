@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import next from 'next';
+import { chromium } from 'playwright';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import {
+  accounts,
+  banks,
+  transactions,
+  transactionLinks,
+  balances,
+} from '../src/server/database/schema.ts';
+import { storagePaths } from '../src/server/storage.ts';
+import { syntheticPdf } from './statement-fixture.ts';
+
+const browser = await chromium.launch();
+const root = mkdtempSync(join(tmpdir(), 'pulso-browser-'));
+process.env.LOCALAPPDATA = root;
+process.env.LOCAL_BANK_HTTPS = '0';
+process.env.ENABLE_BANKING_APP_ID = '';
+const app = next({ dev: false, hostname: '127.0.0.1' });
+const server = createServer();
+const issues = [];
+try {
+  const { database } = storagePaths();
+  assert.equal(database, join(root, 'PersonalFinanceTracker', 'finance.sqlite'));
+  const db = drizzle(database);
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks)
+      .values(['imagin', 'Revolut'].map((name) => ({ name, country: 'ES' })))
+      .run();
+    const currency = 'EUR';
+    db.insert(accounts)
+      .values([1, 2].map((bankId) => ({ name: 'Test', bankId, currency })))
+      .run();
+    const base = { accountId: 1, status: 'booked', currency, bookingDate: '2026-03-03' };
+    db.insert(transactions)
+      .values([
+        { ...base, amountMinor: 100000, description: 'Nómina' },
+        { ...base, amountMinor: 800, description: 'Bizum', counterparty: 'Example Person' },
+        { ...base, amountMinor: -10000, description: 'Transferencia' },
+        { ...base, accountId: 2, amountMinor: 10000, description: 'Transferencia' },
+        { ...base, accountId: 2, amountMinor: -2600, description: 'Café Prueba' },
+        {
+          ...base,
+          accountId: 2,
+          amountMinor: -1000,
+          description: 'Supermercado',
+          bookingDate: '2026-02-28',
+        },
+      ])
+      .run();
+    db.insert(transactions)
+      .values(
+        Array.from({ length: 10 }, (_, i) => ({
+          ...base,
+          amountMinor: -400,
+          description: 'Sample',
+          bookingDate: new Date(Date.UTC(2025, 3 + i, 3)).toISOString().slice(0, 10),
+        })),
+      )
+      .run();
+    db.insert(transactionLinks)
+      .values({ debitId: 3, creditId: 4, amountMinor: 10000, kind: 'transfer' })
+      .run();
+    db.insert(balances)
+      .values({
+        accountId: 1,
+        amountMinor: 40000,
+        currency,
+        kind: 'ITBD',
+        capturedAt: new Date('2025-02-20T12:00:00'),
+      })
+      .run();
+    db.insert(balances)
+      .values(
+        [1, 2].map((accountId) => ({
+          accountId,
+          amountMinor: accountId === 1 ? 95000 : 25000,
+          currency,
+          kind: 'ITBD',
+          capturedAt: new Date('2026-03-05T12:00:00'),
+        })),
+      )
+      .run();
+  } finally {
+    db.$client.close();
+  }
+  await app.prepare();
+  server.on('request', app.getRequestHandler());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const page = await browser.newPage({
+    viewport: { width: 1366, height: 900 },
+    reducedMotion: 'reduce',
+  });
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', (error) => issues.push(error.message));
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const click = (name) => button(name).click();
+  const wait = async (text) => page.getByText(text, { exact: true }).first().waitFor();
+  let scans = 0;
+  const scan = async (label) => {
+    scans++;
+    if (!(await page.evaluate(() => !!window.axe)))
+      await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+    const findings = await page.evaluate(async () => {
+      const result = await window.axe.run({
+        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+      });
+      return result.violations.map((v) => [
+        v.id,
+        v.nodes.length,
+        v.nodes[0].target,
+        v.nodes[0].failureSummary,
+      ]);
+    });
+    if (findings.length) {
+      console.log(label, JSON.stringify(findings));
+      issues.push(label);
+    }
+    const overflow = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll('main,.stage,dialog[open]')].some(
+        (el) => el.scrollWidth > el.clientWidth + 2,
+      ),
+    );
+    if (overflow) issues.push('Horizontal overflow: ' + label);
+  };
+  const response = await page.goto(url);
+  assert.equal(response.headers()['x-content-type-options'], 'nosniff');
+  assert.match(response.headers()['content-security-policy'], /frame-ancestors 'none'/);
+  const denied = await fetch(url + '/api/dashboard', {
+    method: 'POST',
+    body: '{}',
+    headers: { origin: 'https://outside.test', 'content-type': 'application/json' },
+  });
+  assert.equal(denied.status, 403);
+  await wait('Gasto diario');
+  await page.keyboard.press('Tab');
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    'Saltar al contenido',
+  );
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main-content');
+  await scan('Resumen');
+  await click('Líneas');
+  const day = page.locator('.points button').first();
+  await day.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await wait('2 de marzo');
+  await scan('Detalle diario');
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await page.evaluate(() =>
+      document.activeElement.getAttribute('aria-label')?.startsWith('2 de marzo'),
+    ),
+    true,
+  );
+  await click('Movimientos');
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sample.pdf', mimeType: 'application/pdf', buffer: syntheticPdf() });
+  await wait('Los saldos y totales cuadran. Aún no se ha guardado nada.');
+  await scan('Extracto');
+  await click('Confirmar importación');
+  await wait('Importación completada. Copia de seguridad verificada.');
+  await click('Cerrar extracto');
+  await wait('Synthetic Merchant');
+  await page.getByLabel('Buscar movimientos').fill('Synthetic');
+  await click('Seleccionar');
+  await click('Marcar todos');
+  await page.getByLabel('Asignar categoría').selectOption({ label: 'Personal' });
+  await click('Aplicar a 1');
+  await wait('Categoría guardada');
+  await page
+    .locator('button.row')
+    .filter({ hasText: 'Synthetic Merchant' })
+    .filter({ hasText: 'Personal' })
+    .waitFor();
+  await click('Cuentas');
+  await page.locator('button.bookRow').filter({ hasText: 'imagin' }).click();
+  await page.locator('.accountPair .entry').filter({ hasText: 'Example Person' }).click();
+  await page.getByText('Marcar como reembolso').click();
+  const purchaseMonths = page.getByLabel('Mes de la compra').locator('option');
+  assert.equal(await purchaseMonths.count(), 12);
+  assert.equal(await purchaseMonths.last().getAttribute('value'), '2025-04');
+  await page.locator('.choices button').filter({ hasText: 'Prueba' }).click();
+  await scan('Reembolso');
+  await click('Vincular reembolso');
+  await wait('Reembolso vinculado');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  await click('Resumen');
+  await page.locator('.overview').getByText(/23,00/).waitFor();
+  assert.deepEqual(
+    (await page.locator('.overview .money').allTextContents()).map((s) => s.replace(/\s/g, '')),
+    ['23,00€', '1.000,00€', '977,00€', '977,00€'],
+  );
+  await click('Ocultar importes');
+  await scan('Modo privado');
+  await click('Movimientos');
+  assert.doesNotMatch(await page.locator('main').innerText(), /Prueba|Example Person|Merchant|€/);
+  await click('Bizum');
+  await page.locator('button.row').first().click();
+  assert.doesNotMatch(await page.locator('dialog').innerText(), /Prueba|Example Person|Merchant|€/);
+  await page.keyboard.press('Escape');
+  await click('Mostrar importes');
+  await click('Suscripciones');
+  await click('+ Añadir');
+  await page.getByLabel('Servicio').fill('Nube');
+  await page.getByLabel('Cuota (EUR)').fill('7,50');
+  await scan('Alta de suscripción');
+  await click('Guardar');
+  await wait('Suscripción guardada.');
+  await page.locator('p[role=status]:focus').waitFor();
+  await page.reload();
+  await wait('Nube');
+  assert.match(await page.locator('.headline').innerText(), /90,00/);
+  await click('Archivar Nube');
+  await page.getByText('Archivadas y descartadas', { exact: false }).click();
+  await click('Reactivar Nube');
+  await wait('Se ha restaurado el seguimiento.');
+  for (const width of [1366, 360, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const [tab, ready] of [
+      ['Suscripciones', 'Nube'],
+      ['Resumen', 'Gasto diario'],
+      ['Evolución', '.axes'],
+      ['Comparar', 'Balance del mes'],
+      ['Cuentas', 'Histórico de saldos'],
+      ['Detalle', /Saldo del mes anterior/],
+      ['Movimientos', 'Synthetic Merchant'],
+      ['Bizum', 'Gastos compartidos'],
+    ]) {
+      await click(tab);
+      if (tab === 'Evolución') await page.locator(ready).waitFor();
+      else await wait(ready);
+      await scan(tab + ' ' + width);
+      if (tab === 'Cuentas') {
+        assert.match(await page.locator('.allocation .big').innerText(), /1\.295,00/);
+        assert.equal(await page.locator('.accountPair .entry').count(), 1);
+      }
+      if (tab === 'Evolución' && width === 1366) {
+        await click('3 meses');
+        await click('Barras');
+        assert.equal(await page.locator('.slot .bar').count(), 3);
+        await click('12 meses');
+        await click('Líneas');
+      }
+      if (tab === 'Resumen' && width === 360) {
+        await page.getByLabel('Ver detalle por día').selectOption('31');
+        await wait('31 de marzo');
+        await page.keyboard.press('Escape');
+      }
+    }
+  }
+  await page.goto(url + '/?settings=1');
+  await scan('Configuración');
+  assert.deepEqual(issues, []);
+  console.log('Browser journeys passed with', scans, 'accessibility scans.');
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.close();
+  await app.close();
+  rmSync(root, { recursive: true, force: true });
+}
