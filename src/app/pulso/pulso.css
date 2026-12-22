@@ -556,6 +556,16 @@
     background: var(--c);
     border-radius: 3px;
   }
+  .day-picker {
+    display: none;
+  }
+  @media (max-width: 1150px) {
+    &:not(.hide) .day-picker {
+      display: block;
+      margin: 12px auto 0;
+      width: auto;
+    }
+  }
   &.hide :is(.hist, .track, .readout, .pct, .splitbar) {
     visibility: hidden;
   }

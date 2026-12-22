@@ -173,6 +173,21 @@ export default function Chart({
           </span>
         ))}
       </div>
+      <select
+        className="day-picker"
+        aria-label="Ver detalle por día"
+        value=""
+        onChange={(event) => open(Number(event.target.value), metric)}
+      >
+        <option value="" disabled>
+          Ver detalle por día
+        </option>
+        {values.map((amount, i) => (
+          <option value={i + 1} key={i}>
+            {label(i)} · {format(amount)}
+          </option>
+        ))}
+      </select>
     </>
   );
 }

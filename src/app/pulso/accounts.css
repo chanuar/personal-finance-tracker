@@ -177,9 +177,16 @@
   .accountPair .item {
     padding: 10px 0;
   }
+  .accountPair section {
+    container-type: inline-size;
+  }
   .coverage {
     display: grid;
-    grid-template-columns: 108px repeat(12, 1fr);
+    overflow-x: auto;
+    padding: 4px;
+    scroll-padding-inline: 5px;
+    scrollbar-width: thin;
+    grid-template-columns: 108px repeat(12, minmax(24px, 1fr));
     align-items: center;
     gap: 0 3px;
     text-align: center;
@@ -196,8 +203,24 @@
     text-align: left;
     font-weight: 500;
   }
+  @container (max-width: 440px) {
+    .coverage {
+      grid-template-columns: repeat(12, minmax(24px, 1fr));
+      column-gap: 0;
+    }
+    .coverage span:first-child,
+    .coverage b {
+      grid-column: 1/-1;
+    }
+    .coverage button:before {
+      margin-inline: 2px;
+    }
+  }
   .coverage div {
     display: contents;
+  }
+  .coverage button:focus-visible {
+    outline-offset: -1px;
   }
   .coverage button {
     height: 30px;
@@ -377,7 +400,6 @@
       white-space: normal;
     }
     .coverage {
-      grid-template-columns: 92px repeat(12, 1fr);
       font-size: 12px;
     }
     .bankName {

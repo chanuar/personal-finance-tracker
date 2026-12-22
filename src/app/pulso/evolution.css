@@ -352,6 +352,23 @@
     white-space: nowrap;
   }
 
+  .slot .monthLabel {
+    overflow: hidden;
+    width: 3ch;
+    font-family: ui-monospace, monospace;
+  }
+  @media (max-width: 415px) {
+    .chartWindow {
+      overflow-x: auto;
+      direction: rtl;
+      padding-top: 30px;
+      margin-top: -30px;
+      scrollbar-width: thin;
+    }
+    .chartWindow .axes {
+      direction: ltr;
+    }
+  }
   @media (max-width: 720px) {
     .figures {
       grid-template-columns: 1fr 1fr;
@@ -429,8 +446,8 @@
     .foot .textlink {
       font-size: 12px;
     }
-    .slot .abbr {
-      display: none;
+    .slot .compact {
+      width: 1ch;
     }
   }
 

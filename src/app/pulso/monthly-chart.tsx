@@ -34,84 +34,92 @@ export function Plot({
     else paths.at(-1)!.path += ' L' + x + ' ' + y;
   }
   return (
-    <div className="axes" role="group" aria-label="Seleccionar mes">
-      {ticks.map((value, i) => (
-        <div
-          key={value}
-          className="gridline"
-          aria-hidden="true"
-          style={{ bottom: (100 * i) / (ticks.length - 1) + '%' }}
-        >
-          <span>{compact.format(value / view.unit)}</span>
-        </div>
-      ))}
-      {line && (
-        <svg
-          className="chartSvg"
-          viewBox="0 0 1000 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
-              <stop stopColor="var(--hi)" stopOpacity=".19" />
-              <stop offset="1" stopColor="var(--hi)" stopOpacity=".005" />
-            </linearGradient>
-          </defs>
-          {paths.map(({ start, path }) => (
-            <g key={start}>
-              <path d={path + ' V' + base + ' H' + start + ' Z'} fill="url(#wash)" />
-              <path
-                d={path}
-                fill="none"
-                stroke="var(--hi)"
-                strokeWidth="2.8"
-                vectorEffect="non-scaling-stroke"
-                strokeLinejoin="round"
-              />
-            </g>
-          ))}
-        </svg>
-      )}
-      {months.map(({ month, value }, i) => {
-        const { x, y } = points[i]!;
-        const label = name(month);
-        const text = value !== undefined ? view.format(value) : 'Sin datos';
-        return (
-          <Fragment key={month}>
-            <button
-              className="slot"
-              disabled={value === undefined}
-              aria-label={period(month) + ' · ' + text}
-              aria-pressed={month === selected}
-              onClick={() => choose(month)}
-              style={{ left: (100 * i) / months.length + '%', width: 100 / months.length + '%' }}
-            >
-              {value !== undefined && (
-                <span className="inner">
-                  {line ? (
-                    <span className="dot" style={{ top: y + '%' }} />
-                  ) : (
-                    <span
-                      className={'bar' + (y > base ? ' negative' : '')}
-                      style={{ top: Math.min(y, base) + '%', height: Math.abs(y - base) + '%' }}
-                    />
-                  )}
+    <div className="chartWindow">
+      <div
+        className="axes"
+        role="group"
+        aria-label="Seleccionar mes"
+        style={{ minWidth: months.length * 25 }}
+      >
+        {ticks.map((value, i) => (
+          <div
+            key={value}
+            className="gridline"
+            aria-hidden="true"
+            style={{ bottom: (100 * i) / (ticks.length - 1) + '%' }}
+          >
+            <span>{compact.format(value / view.unit)}</span>
+          </div>
+        ))}
+        {line && (
+          <svg
+            className="chartSvg"
+            viewBox="0 0 1000 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="var(--hi)" stopOpacity=".19" />
+                <stop offset="1" stopColor="var(--hi)" stopOpacity=".005" />
+              </linearGradient>
+            </defs>
+            {paths.map(({ start, path }) => (
+              <g key={start}>
+                <path d={path + ' V' + base + ' H' + start + ' Z'} fill="url(#wash)" />
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="var(--hi)"
+                  strokeWidth="2.8"
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinejoin="round"
+                />
+              </g>
+            ))}
+          </svg>
+        )}
+        {months.map(({ month, value }, i) => {
+          const { x, y } = points[i]!;
+          const label = name(month);
+          const text = value !== undefined ? view.format(value) : 'Sin datos';
+          return (
+            <Fragment key={month}>
+              <button
+                className="slot"
+                disabled={value === undefined}
+                aria-label={period(month) + ' · ' + text}
+                aria-pressed={month === selected}
+                onClick={() => choose(month)}
+                style={{ left: (100 * i) / months.length + '%', width: 100 / months.length + '%' }}
+              >
+                {value !== undefined && (
+                  <span className="inner">
+                    {line ? (
+                      <span className="dot" style={{ top: y + '%' }} />
+                    ) : (
+                      <span
+                        className={'bar' + (y > base ? ' negative' : '')}
+                        style={{ top: Math.min(y, base) + '%', height: Math.abs(y - base) + '%' }}
+                      />
+                    )}
+                  </span>
+                )}
+                <span className={months.length > 7 ? 'monthLabel compact' : 'monthLabel'}>
+                  {label}
                 </span>
-              )}
-              {label[0]}
-              <span className={months.length > 7 ? 'abbr' : ''}>{label.slice(1, 3)}</span>
-            </button>
-            <span
-              className="peek"
-              aria-hidden="true"
-              style={{ top: y + '%', left: 'clamp(50px,' + x / 10 + '%,calc(100% - 50px))' }}
-            >
-              {text}
-            </span>
-          </Fragment>
-        );
-      })}
+              </button>
+              <span
+                className="peek"
+                aria-hidden="true"
+                style={{ top: y + '%', left: 'clamp(50px,' + x / 10 + '%,calc(100% - 50px))' }}
+              >
+                {text}
+              </span>
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
