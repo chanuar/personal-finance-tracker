@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { monthlyEntries } from '../monthly-summary';
 import { hasFinancialSchema, openDatabase } from './client';
 import {
   accounts,
@@ -309,10 +310,8 @@ test('allocates several partial repayments without overspending the debit or reu
       .run(),
   ).toThrow(/exceeds/);
   expect(() => db.update(transactionLinks).set({ amountMinor: 1 }).run()).toThrow(/recreate/);
-  const allocated = db
-    .select()
-    .from(transactionLinks)
-    .all()
-    .reduce((sum, link) => sum + link.amountMinor, 0);
-  expect(-purchase.amountMinor - allocated).toBe(1500);
+  const rows = monthlyEntries(db, '2026-03');
+  expect(rows.find((r) => r.id === 1)).toMatchObject({ allocated: 4500, spend: 1500, flow: -6000 });
+  expect(rows.find((r) => r.id === 2)).toMatchObject({ allocated: 3000, income: 0, flow: 3000 });
+  expect(rows.find((r) => r.id === 3)).toMatchObject({ allocated: 1500, income: 1500, flow: 3000 });
 });

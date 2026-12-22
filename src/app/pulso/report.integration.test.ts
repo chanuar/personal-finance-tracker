@@ -137,7 +137,7 @@ test('distinguishes partial totals from zero and masks balances in charts and la
   }
 });
 
-test('selects only visible uncategorized expenses and displays the adjusted spend', () => {
+test('filters uncategorized purchases by adjusted spend after a partial reimbursement', () => {
   const db = openDatabase(':memory:');
   try {
     migrate(db, { migrationsFolder: 'drizzle' });
@@ -161,13 +161,8 @@ test('selects only visible uncategorized expenses and displays the adjusted spen
       .values({ kind: 'reimbursement', debitId: 1, creditId: 2, amountMinor: 400 })
       .run();
     const v = view(dashboard(db)!, false, vi.fn());
-    const ref = v.rows.at(-1)!.ref;
-    const batch = vi.fn(() => null);
-    const html = renderToStaticMarkup(
-      movements(v, { kind: 'pending', selected: [ref] }, vi.fn(), batch),
-    );
-    expect(batch).toHaveBeenCalledWith(v, [ref]);
-    expect(html).toContain('1 de 1 seleccionados');
+    const html = renderToStaticMarkup(movements(v, { kind: 'pending' }, vi.fn()));
+    expect(html).toContain('1 movimiento');
     expect(html).toContain('Tienda Norte');
     expect(html).toContain('6,00');
     expect(html).not.toContain('Bizum recibido');
