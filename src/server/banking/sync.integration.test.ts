@@ -7,7 +7,16 @@ import { importStatement } from '../statements/import';
 import { setClassification } from '../classification';
 import { monthlyEntries } from '../monthly-summary';
 import { dashboard, editBizum } from '../dashboard';
-import { active, begin, complete, digest, latest, origin, type Database } from './consent';
+import {
+  active,
+  begin,
+  complete,
+  digest,
+  disconnect,
+  latest,
+  origin,
+  type Database,
+} from './consent';
 import { sync } from './sync';
 
 vi.mock('server-only', () => ({}));
@@ -225,4 +234,36 @@ test('stops reading revoked sessions', async () => {
   await sync(db, client, bank);
   expect(active(latest(db, bank))).toBe(false);
   expect(client.balances).not.toHaveBeenCalled();
+});
+
+test('discards an in-flight download when consent is revoked before the last page', async () => {
+  client.history.mockImplementationOnce(async () => {
+    await disconnect(db, client, bank);
+    return [purchase];
+  });
+  await expect(sync(db, client, bank)).rejects.toThrow();
+  expect(latest(db, bank)).toMatchObject({ sessionId: null, syncedAt: null });
+  expect(db.select().from(balances).all()).toEqual([]);
+  expect(db.select().from(transactions).all()).toEqual([]);
+  expect(db.select().from(transactionSources).all()).toEqual([]);
+});
+
+test('rejects a changed amount for a known reference without partially saving a later batch', async () => {
+  const original = { ...purchase, entry_reference: 'prior' };
+  client.history.mockResolvedValueOnce([original]);
+  await sync(db, client, bank);
+  const checkpoint = latest(db, bank)!.syncedAt!;
+  db.update(balances)
+    .set({ capturedAt: new Date(0) })
+    .run();
+  db.update(connections).set({ attemptedAt: null }).run();
+  client.history.mockResolvedValueOnce([
+    { ...purchase, entry_reference: 'new', booking_date: '2026-03-02' },
+    { ...original, transaction_amount: { currency: 'EUR', amount: '7.50' } },
+  ]);
+  await expect(sync(db, client, bank)).rejects.toThrow('Invalid banking data');
+  expect(latest(db, bank)!.syncedAt).toEqual(checkpoint);
+  expect(db.select().from(balances).all()).toHaveLength(1);
+  expect(db.select().from(transactionSources).all()).toHaveLength(1);
+  expect(dashboard(db)!.rows).toMatchObject([{ amount: -300, date: '2026-03-01' }]);
 });

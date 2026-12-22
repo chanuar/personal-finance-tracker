@@ -68,6 +68,12 @@ test('rejects external requests, invalid content and unconfirmed writes', async 
   expect((await PATCH(request('a'.repeat(64), 'https://outside.test'))).status).toBe(403);
   expect((await POST(request(undefined, origin, 'text'))).status).toBe(422);
   expect((await PATCH(request())).status).toBe(400);
+  for (const size of [0, 20 * 1024 * 1024 + 1]) {
+    const oversized = request();
+    oversized.headers.set('content-length', String(size));
+    expect((await POST(oversized)).status).toBe(413);
+    expect(oversized.bodyUsed).toBe(false);
+  }
   expect(readStatement).not.toHaveBeenCalled();
 });
 
