@@ -102,6 +102,7 @@ export const balances = sqliteTable(
     currency: text().notNull(),
     kind: text().notNull(),
     capturedAt: integer('captured_at', { mode: 'timestamp_ms' }).notNull(),
+    referenceDate: text('reference_date'),
     amountMinor: integer('amount_minor').notNull(),
   },
   (t) => [

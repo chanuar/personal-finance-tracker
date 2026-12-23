@@ -48,7 +48,9 @@ const sources = {
   mixed: 'Varios saldos',
 };
 function stamp({ point }: Account) {
-  return point ? sources[point.source] + ' · ' + date(point.date) : 'Sin saldo registrado';
+  return point
+    ? sources[point.source] + (point.observed ? ' · Captura ' : ' · ') + date(point.date)
+    : 'Sin saldo registrado';
 }
 function badge(bank: string) {
   return (

@@ -1,0 +1,1 @@
+ALTER TABLE `balances` ADD `reference_date` text;

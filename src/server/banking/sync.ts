@@ -122,7 +122,18 @@ async function download(
     : (await client.balances(uid)).map((row) => {
         const kind = text(row.balance_type);
         requireValid(kind);
-        return { kind, amountMinor: minorUnits(row.balance_amount, currency), currency, accountId };
+        const referenceDate = text(row.reference_date);
+        if (referenceDate) {
+          const time = Date.parse(referenceDate);
+          requireValid(Number.isFinite(time) && dateOnly(time) === referenceDate);
+        }
+        return {
+          kind,
+          referenceDate,
+          amountMinor: minorUnits(row.balance_amount, currency),
+          currency,
+          accountId,
+        };
       });
   const entries = postings(await client.history(uid, range), currency);
   return { snapshot, entries, accountId };

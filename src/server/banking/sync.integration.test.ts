@@ -6,6 +6,7 @@ import { openDatabase } from '../database/client';
 import { balances, banks, connections, transactions, transactionSources } from '../database/schema';
 import { importStatement } from '../statements/import';
 import { monthlyEntries } from '../monthly-summary';
+import { accountBalances } from '../account-balances';
 import { dashboard, editBizum, editCategories } from '../dashboard';
 import {
   active,
@@ -61,6 +62,20 @@ beforeEach(async () => {
   await complete(db, client, origin + '/callback?state=' + digest(secret) + '&code=sample', secret);
 });
 afterEach(() => db.$client.close());
+
+test('reports the bank balance in its reference month and preserves the observation time', async () => {
+  const balance = { balance_type: 'CLBD', balance_amount: { currency: 'EUR', amount: '10' } };
+  client.balances.mockResolvedValueOnce([{ ...balance, reference_date: '2024-03-31' }]);
+  await sync(db, client, bank);
+  expect(db.select().from(balances).get()?.capturedAt).toEqual(latest(db, bank)?.syncedAt);
+  expect(accountBalances(db, 'EUR')[0]?.series).toEqual({
+    '2024-03': { amount: 1000, source: 'booked', date: '2024-03-31' },
+  });
+  db.update(connections).set({ attemptedAt: null }).run();
+  client.balances.mockResolvedValueOnce([{ ...balance, reference_date: '2024-02-31' }]);
+  await expect(sync(db, client, bank)).rejects.toThrow();
+  expect(db.select().from(balances).all()).toHaveLength(1);
+});
 
 test('bounds the first imagin request to 90 days and overlaps subsequent downloads by a week', async () => {
   db.update(banks).set({ name: 'imagin' }).run();

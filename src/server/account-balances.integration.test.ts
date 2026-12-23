@@ -63,7 +63,10 @@ test('selects one observed balance per account and keeps snapshot-only months ou
   expect(report.rows).toEqual([]);
   expect(report.totals.cashFlowMinor).toBe(0);
   expect(report.holdings).toEqual([
-    { bank: 'Bank', series: { '2024-03': { amount: 0, date: '2024-03-04', source: 'mixed' } } },
+    {
+      bank: 'Bank',
+      series: { '2024-03': { amount: 0, date: '2024-03-04', source: 'mixed', observed: true } },
+    },
   ]);
 });
 
@@ -89,7 +92,7 @@ test('uses the last running statement balance in numeric order and switches to a
       bank: 'Trade Republic',
       series: {
         '2024-01': { source: 'statement', amount: 1000, date: '2024-01-09' },
-        '2024-02': { source: 'bank', amount: 1500, date: '2024-02-03' },
+        '2024-02': { source: 'bank', amount: 1500, date: '2024-02-03', observed: true },
       },
     },
   ]);

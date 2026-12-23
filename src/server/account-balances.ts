@@ -7,6 +7,7 @@ import { accounts, balances, banks, transactionSources } from './database/schema
 type Snapshot = {
   amount: number;
   date: string;
+  observed?: true;
   source: 'statement' | 'booked' | 'available' | 'bank' | 'mixed';
 };
 
@@ -29,18 +30,25 @@ export function accountBalances(
     if (!parts || parts[1] !== date || !Number.isSafeInteger(Number(parts[2]))) continue;
     history.get(id)!.set(date.slice(0, 7), { date, amount: Number(parts[2]), source: 'statement' });
   }
-  const snapshots = db.all<{ id: number; date: string; amount: number; kind: string }>(sql`
-    select account_id id, date(captured_at/1000,'unixepoch','localtime') date, amount_minor amount, kind
+  const snapshots = db.all<{
+    id: number;
+    date: string;
+    observed: number;
+    amount: number;
+    kind: string;
+  }>(sql`
+    select account_id id, coalesce(reference_date,date(captured_at/1000,'unixepoch','localtime')) date,
+      reference_date is null as observed, amount_minor amount, kind
     from ${balances} where currency=${currency} and kind in ('ITAV','CLAV','CLBD','ITBD','OTHR')
     order by captured_at, case kind when 'ITBD' then 4 when 'CLBD' then 3
       when 'ITAV' then 2 when 'CLAV' then 1 else 0 end
   `);
-  for (const { id, date, amount, kind } of snapshots) {
+  for (const { id, date, amount, kind, observed } of snapshots) {
     const records = history.get(id)!;
     const month = date.slice(0, 7);
     if ((records.get(month)?.date ?? '') > date) continue;
     const source = kind === 'OTHR' ? 'bank' : kind.endsWith('AV') ? 'available' : 'booked';
-    records.set(month, { date, amount, source });
+    records.set(month, { date, amount, source, observed: observed ? true : undefined });
   }
   return Array.from(
     Map.groupBy(members, (a) => a.bank),
@@ -51,11 +59,11 @@ export function accountBalances(
         if (!points.every((point) => point !== undefined)) continue;
         const amount = points.reduce((sum, p) => sum + p.amount, 0);
         if (!Number.isSafeInteger(amount)) throw new RangeError('Balance exceeds safe precision');
-        const date = points.map((p) => p.date).sort()[0]!;
+        const { date, observed } = points.reduce((a, b) => (a.date <= b.date ? a : b));
         const source = points.every((p) => p.source === points[0]!.source)
           ? points[0]!.source
           : 'mixed';
-        series[month] = { amount, date, source };
+        series[month] = { amount, date, source, observed };
       }
       return { bank, series };
     },
