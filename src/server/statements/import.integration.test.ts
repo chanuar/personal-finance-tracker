@@ -151,3 +151,30 @@ test('links a unique bank entry and leaves repeated purchases for review across 
   expect(entries[0]?.description).toBe('Deposit');
   expect(entries[1]?.description).toBeNull();
 });
+
+test.each([true, false])(
+  'rejects additions in a closed period in either order (%s)',
+  (shortFirst) => {
+    const full = { ...first, end: '2026-03-03' };
+    const short = { ...full, fileHash: '5'.repeat(64), rows: full.rows.slice(0, 1) };
+    importStatement(db, shortFirst ? short : full);
+    expect(() => importStatement(db, shortFirst ? full : short)).toThrow(StatementError);
+    expect(db.select().from(statementImports).all()).toHaveLength(1);
+  },
+);
+
+test.each([true, false])('checks balances across quiet overlapping days (%s)', (earlyFirst) => {
+  const early = { ...first, end: '2026-03-04' };
+  const late = {
+    ...overlapping,
+    start: '2026-03-03',
+    end: '2026-03-06',
+    rows: [{ ...coffee, bookingDate: '2026-03-06', balanceMinor: 9200 }],
+  };
+  importStatement(db, earlyFirst ? early : late);
+  expect(() => importStatement(db, earlyFirst ? late : early)).toThrow(StatementError);
+  if (earlyFirst) {
+    late.rows[0]!.balanceMinor = 9100;
+    expect(importStatement(db, late).created).toBe(1);
+  }
+});

@@ -45,9 +45,19 @@ export function importStatement(
           ),
         )
         .get()!;
+      const openingMinor = rows[0]!.balanceMinor - rows[0]!.amountMinor;
+      const closingMinor = rows.at(-1)!.balanceMinor;
       const imported = tx
         .insert(statementImports)
-        .values({ accountId, fileHash, importedAt: new Date() })
+        .values({
+          accountId,
+          fileHash,
+          importedAt: new Date(),
+          startDate: start,
+          endDate: end,
+          openingMinor,
+          closingMinor,
+        })
         .onConflictDoNothing()
         .returning()
         .get();
@@ -64,6 +74,33 @@ export function importStatement(
           ),
         )
         .all();
+      const periods = tx
+        .select()
+        .from(statementImports)
+        .where(eq(statementImports.accountId, accountId))
+        .all();
+      for (const period of periods) {
+        const { startDate, endDate } = period;
+        if (
+          !startDate ||
+          !endDate ||
+          period.id === imported.id ||
+          endDate < start ||
+          startDate > end
+        )
+          continue;
+        const count = rows.filter(
+          (r) => r.bookingDate >= startDate && r.bookingDate <= endDate,
+        ).length;
+        if (count !== previous.filter((s) => s.statementId === period.id).length) conflict();
+        if (
+          !count &&
+          (startDate < start
+            ? period.closingMinor !== openingMinor
+            : closingMinor !== period.openingMinor)
+        )
+          conflict();
+      }
       const known = new Map<string, (typeof previous)[number]>();
       for (const source of previous) {
         const other = known.get(source.sourceKey);
