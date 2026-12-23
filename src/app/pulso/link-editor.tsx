@@ -266,7 +266,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
         </div>
       );
 
-    if (r.kind !== 'income' || !r.bizum)
+    if (!r.links.some((l) => l.purchase) && (r.kind !== 'income' || !r.bizum))
       return (
         <>
           {description}
@@ -301,7 +301,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
               </button>
             ),
         )}
-        {r.income > 0 && (
+        {r.bizum && r.income > 0 && (
           <details>
             <summary>{r.allocated ? 'Vincular otra compra' : 'Marcar como reembolso'}</summary>
             <form

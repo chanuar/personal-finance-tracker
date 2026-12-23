@@ -93,7 +93,7 @@ export function monthlyEntries(
       .all();
     const preferences = new Map(saved.map((r) => [r.merchant, r]));
     const rows = tx.all<Entry>(sql`
-      select t.id, t.currency, t.amount_minor as amountMinor, t.counterparty, t.note,
+      select t.id, t.currency, t.amount_minor as amountMinor, t.party as counterparty, t.bank_details as bankDescription, t.note,
         t.details as description, t.booking_date as date, b.name as bank, b.id as bankId,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
         t.category_cleared as categoryCleared, t.bizum_confirmed as bizumConfirmed,

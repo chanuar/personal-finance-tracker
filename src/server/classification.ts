@@ -23,7 +23,11 @@ export const postingsWithDetails = sql`(
     where transaction_id = t.id and statement_id is not null
     order by id limit 1), t.description) as details,
     (select bank_code from ${transactionSources} where transaction_id=t.id and bank_code is not null
-      order by id limit 1) as bank_code
+      order by id limit 1) as bank_code,
+    (select description from ${transactionSources} where transaction_id=t.id and connection_id is not null
+      order by id limit 1) as bank_details,
+    coalesce(t.counterparty, (select counterparty from ${transactionSources} where transaction_id=t.id
+      and connection_id is not null order by id limit 1)) as party
   from ${transactions} t
 )`;
 
@@ -74,12 +78,22 @@ function inferKind(debit: boolean, text: string, bizum: boolean): Kind {
   return debit ? 'expense' : 'income';
 }
 
-export function classify(row: Posting & { bizumConfirmed?: boolean; bankCode?: string | null }) {
+export function classify(
+  row: Posting & {
+    bizumConfirmed?: boolean;
+    bankCode?: string | null;
+    bankDescription?: string | null;
+  },
+) {
   const debit = row.amountMinor < 0;
   const party = normalize(row.counterparty);
   const description = normalize(row.description);
   const text = (description + ' ' + party).trim();
-  const bizum = !!row.bizumConfirmed || row.bankCode === 'bizum' || /\bBIZUM\b/.test(text);
+  const bizum =
+    !!row.bizumConfirmed ||
+    row.bankCode === 'bizum' ||
+    /\bBIZUM\b/.test(text) ||
+    /\bBIZUM\b/.test(normalize(row.bankDescription ?? null));
   const kind = row.kindOverride ?? inferKind(debit, text, bizum);
   const allowed = debit ? ['expense', 'financing'] : ['income', 'refund', 'interest'];
   if (kind !== 'investment' && !allowed.includes(kind))
@@ -116,7 +130,7 @@ export function classify(row: Posting & { bizumConfirmed?: boolean; bankCode?: s
 
 export function merchantHistory(tx: Pick<Database, 'all'>) {
   const rows = tx.all<Posting & { id: number }>(sql`
-    select id, amount_minor as amountMinor, details as description, counterparty, kind_override as kindOverride
+    select id, amount_minor as amountMinor, details as description, party as counterparty, bank_details as bankDescription, kind_override as kindOverride
     from ${postingsWithDetails} p
     where status='booked' and amount_minor<0 and not category_cleared
       and category_origin is not 'manual'

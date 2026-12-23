@@ -52,7 +52,7 @@ type Posting = Pick<
 
 function candidates(db: Reader, currency: string, today: string, saved: Saved[]) {
   const rows = db.all<Posting>(sql`
-    select p.details as description,p.counterparty,p.kind_override as kindOverride,
+    select p.details as description,p.party as counterparty,p.bank_details as bankDescription,p.kind_override as kindOverride,
       p.amount_minor as amountMinor, p.booking_date as date, b.name as bank,p.bank_code as bankCode
     from ${postingsWithDetails} p join ${accounts} a on a.id=p.account_id join ${banks} b on b.id=a.bank_id
     where p.status='booked' and p.amount_minor<0 and p.currency=${currency}

@@ -12,6 +12,8 @@ type Pair = {
   creditId: number;
   debitText: string | null;
   creditText: string | null;
+  debitBankText: string | null;
+  creditBankText: string | null;
   debitParty: string | null;
   creditParty: string | null;
   debitHash: string | null;
@@ -37,7 +39,12 @@ function evidence(pair: Pair) {
   const to = normalize(pair.creditParty);
   const debit = normalize(pair.debitText) + ' ' + from;
   const credit = normalize(pair.creditText) + ' ' + to;
-  if (/\bBIZUM\b/.test(debit + ' ' + credit)) return;
+  if (
+    /\bBIZUM\b/.test(
+      [debit, credit, normalize(pair.debitBankText), normalize(pair.creditBankText)].join(' '),
+    )
+  )
+    return;
   if (
     mentionsAccount(pair.creditText, pair.debitHash) ||
     mentionsAccount(pair.debitText, pair.creditHash)
@@ -92,7 +99,8 @@ function cardDebits(pairs: Pair[]) {
 export function reviewTransfers(db: Pick<Database, 'all'>) {
   const pairs = db.all<Pair>(sql`
     select d.id as debitId, c.id as creditId, d.details as debitText, c.details as creditText,
-      d.counterparty as debitParty, c.counterparty as creditParty,
+      d.party as debitParty, c.party as creditParty,
+      d.bank_details as debitBankText, c.bank_details as creditBankText,
       a.iban_hash as debitHash, b.iban_hash as creditHash, bank.name as creditBank,
       source.name as debitBank, d.booking_date = c.booking_date as sameDay,
       (c.kind_override is not null or d.kind_override is not null

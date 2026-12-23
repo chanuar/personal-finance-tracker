@@ -11,6 +11,8 @@ import {
   transactions,
   transactionSources,
 } from '../database/schema';
+import { dashboard, editLink } from '../dashboard';
+import { reconcile } from '../database/reconcile';
 import { importStatement } from './import';
 import { StatementError } from './trade-republic';
 
@@ -177,4 +179,56 @@ test.each([true, false])('checks balances across quiet overlapping days (%s)', (
     late.rows[0]!.balanceMinor = 9100;
     expect(importStatement(db, late).created).toBe(1);
   }
+});
+
+test.each([true, false])('keeps Bizum evidence and undo when PDF arrives first: %s', (pdfFirst) => {
+  const bookingDate = coffee.bookingDate;
+  const statement = {
+    ...first,
+    rows: [{ ...coffee, amountMinor: 300, description: 'Transferencia', balanceMinor: 10000 }],
+  };
+  db.insert(banks).values({ country: 'ES', name: 'Trade Republic' }).run();
+  db.insert(accounts)
+    .values({ bankId: 1, name: 'Test', currency: 'EUR', ibanHash: first.ibanHash })
+    .run();
+  db.insert(connections).values({ bankId: 1, validUntil: new Date() }).run();
+  db.insert(accountConnections)
+    .values({ accountId: 1, bankId: 1, connectionId: 1, providerAccountId: 'test' })
+    .run();
+  if (pdfFirst) importStatement(db, statement);
+  const credit = {
+    accountId: 1,
+    currency: 'EUR',
+    bookingDate,
+    amountMinor: 300,
+    description: 'Bizum',
+    counterparty: 'Example Person',
+    status: 'booked',
+  } as const;
+  db.transaction((tx) => {
+    const { id } = reconcile(tx, 1, [credit], true)(credit);
+    tx.insert(transactionSources)
+      .values({ ...credit, transactionId: id, connectionId: 1, sourceKey: 'test' })
+      .run();
+  });
+  db.insert(transactions)
+    .values({ ...credit, amountMinor: -400, counterparty: null, description: 'Cafe' })
+    .run();
+  function edit(action: 'reimburse' | 'unlink') {
+    const [debit, incoming] = dashboard(db)!.rows;
+    expect(incoming).toMatchObject({ bizum: true, person: 'Example Person' });
+    return editLink(db, {
+      action,
+      month: '2026-03',
+      purchaseMonth: '2026-03',
+      amount: 100,
+      credit: incoming!.ref,
+      debit: debit!.ref,
+    });
+  }
+  expect(edit('reimburse')).toBe(true);
+  if (!pdfFirst) importStatement(db, statement);
+  expect(dashboard(db)!.rows[1]!.links[0]!.purchase).toBeDefined();
+  expect(edit('unlink')).toBe(true);
+  expect(dashboard(db)!.totals.expensesMinor).toBe(400);
 });

@@ -244,7 +244,7 @@ export function dashboard(
           otherRef: kind === 'transfer' ? reference(related(target, date)) : undefined,
           note,
           person: amount > 0 && kind !== 'transfer' ? related(target, date).person : null,
-          purchase: bizum && amount < 0 ? purchase(target, date) : undefined,
+          purchase: kind !== 'transfer' && amount < 0 ? purchase(target, date) : undefined,
           index: positions.get(target) ?? null,
           bank,
           date,
@@ -458,7 +458,6 @@ export function editLink(db: Database, edit: LinkEdit) {
       return true;
     }
     const transfer = credit.kind === 'transfer' && debit.kind === 'transfer';
-    if (!transfer && (credit.kind !== 'income' || !credit.bizum)) return false;
     const existing = tx.get<{
       amount: number;
       note: string | null;
@@ -473,6 +472,8 @@ export function editLink(db: Database, edit: LinkEdit) {
       );
     if (
       edit.action !== 'reimburse' ||
+      credit.kind !== 'income' ||
+      !credit.bizum ||
       transfer ||
       existing ||
       debit.kind !== 'expense' ||
