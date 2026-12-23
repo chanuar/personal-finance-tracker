@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../database/client';
 import { balances, banks, connections, transactions, transactionSources } from '../database/schema';
 import { importStatement } from '../statements/import';
-import { setClassification } from '../classification';
 import { monthlyEntries } from '../monthly-summary';
-import { dashboard, editBizum } from '../dashboard';
+import { dashboard, editBizum, editCategories } from '../dashboard';
 import {
   active,
   begin,
@@ -175,7 +175,15 @@ test('uses late statement descriptions for rules while preserving edits through 
   };
   client.history.mockResolvedValue([purchase, second]);
   await sync(db, client, bank);
-  setClassification(db, 1, { category: 'Personal', kind: 'expense' });
+  db.update(transactions).set({ kindOverride: 'expense' }).where(eq(transactions.id, 1)).run();
+  const edit = { action: 'classify' as const, month: '2026-03' };
+  expect(
+    editCategories(db, {
+      ...edit,
+      entries: [dashboard(db)!.rows[1]!.ref],
+      category: 'Personal',
+    }),
+  ).toBe(true);
   const row = {
     bookingDate: purchase.booking_date,
     description: 'Tarjeta · Cafetería',
@@ -198,13 +206,25 @@ test('uses late statement descriptions for rules while preserving edits through 
     { kind: 'expense', category: 'Personal', categoryOrigin: 'manual' },
     { kind: 'expense', category: 'Restauración', categoryOrigin: 'rule' },
   ]);
-  setClassification(db, 2, { category: 'Trabajo', remember: true });
-  setClassification(db, 2, { category: null });
-  expect(monthlyEntries(db, '2026-03')[1]).toMatchObject({
+  expect(
+    editCategories(db, {
+      ...edit,
+      entries: [dashboard(db)!.rows[0]!.ref],
+      category: 'Trabajo',
+      color: '#abcdef',
+      remember: true,
+    }),
+  ).toBe(true);
+  expect(db.select().from(transactionSources).all()).toHaveLength(4);
+  client.history.mockResolvedValueOnce([
+    { ...purchase, booking_date: '2026-03-02', note: 'Cafetería' },
+  ]);
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank);
+  expect(monthlyEntries(db, '2026-03')[2]).toMatchObject({
     category: 'Trabajo',
     categoryOrigin: 'rule',
   });
-  expect(db.select().from(transactionSources).all()).toHaveLength(4);
 });
 
 test('requests earlier history with explicit bounds and preserves the recent checkpoint', async () => {
