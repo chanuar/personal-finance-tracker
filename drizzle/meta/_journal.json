@@ -64,6 +64,13 @@
       "when": 1797708039786,
       "tag": "0008_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798318067539,
+      "tag": "0009_statement_coverage",
+      "breakpoints": true
     }
   ]
 }

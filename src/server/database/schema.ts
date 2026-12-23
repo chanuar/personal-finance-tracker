@@ -159,6 +159,10 @@ export const statementImports = sqliteTable(
       .references(() => accounts.id),
     fileHash: text('file_hash').notNull(),
     importedAt: integer('imported_at', { mode: 'timestamp_ms' }).notNull(),
+    startDate: text('start_date'),
+    endDate: text('end_date'),
+    openingMinor: integer('opening_minor'),
+    closingMinor: integer('closing_minor'),
   },
   (t) => [
     unique().on(t.accountId, t.fileHash),
