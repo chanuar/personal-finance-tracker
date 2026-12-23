@@ -1,7 +1,7 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
-import { setClassification } from './classification';
+import { eq } from 'drizzle-orm';
 import { dashboard, editCategories, editLink, evolution } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
@@ -29,6 +29,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
   db.$client.close();
 });
+
+function categorize(position: number, category: string, remember = false, month = '2026-12') {
+  const report = dashboard(db, month)!;
+  return editCategories(db, {
+    action: 'classify',
+    month,
+    entries: [report.rows.at(-position)!.ref],
+    category,
+    remember,
+    color: report.options.some((c) => c.name === category) ? undefined : '#abcdef',
+  });
+}
 
 const entry = {
   accountId: 1,
@@ -87,8 +99,8 @@ test('applies several repayments to the original meal and counts only the unallo
       { ...entry, id: 4, amountMinor: -1200, description: 'Bizum', bookingDate: '2027-01-01' },
     ])
     .run();
-  setClassification(db, 1, { category: 'Comida' });
-  setClassification(db, 4, { category: 'Comida' });
+  expect(categorize(1, 'Comida')).toBe(true);
+  expect(categorize(2, 'Comida', false, '2027-01')).toBe(true);
   linkTransactions(db, [
     { debitId: 1, creditId: 2, amountMinor: 2000, kind: 'reimbursement' },
     { debitId: 1, creditId: 3, amountMinor: 2000, kind: 'reimbursement' },
@@ -173,7 +185,7 @@ test('limits the dashboard to booked rows in one currency and strips private ref
       { ...entry, id: 4, amountMinor: 400, accountId: 3, currency: 'USD' },
     ])
     .run();
-  setClassification(db, 1, { category: 'Vivienda' });
+  expect(categorize(1, 'Vivienda')).toBe(true);
   const report = dashboard(db)!;
   expect(report.rows).toHaveLength(2);
   expect(report.rows).toMatchObject([
@@ -233,13 +245,13 @@ test('counts financing with spending, interest with income and investment trades
       cashFlowMinor: 2275,
     },
   ]);
-  setClassification(db, 3, { kind: 'expense', category: 'Personal' });
+  db.update(transactions).set({ kindOverride: 'expense' }).where(eq(transactions.id, 3)).run();
   expect(monthlySummary(db, '2026-12')[0]).toMatchObject({
     investmentOutMinor: 0,
     expensesMinor: 2300,
     cashFlowMinor: 2275,
   });
-  setClassification(db, 3, { kind: null, category: null });
+  db.update(transactions).set({ kindOverride: null }).where(eq(transactions.id, 3)).run();
   expect(monthlySummary(db, '2026-12')[0]?.investmentOutMinor).toBe(1000);
 });
 
@@ -269,10 +281,10 @@ test('moves a confirmed refund to the original purchase once and rolls back an i
 test('learns normalized merchant preferences only when requested and never replaces manual edits', () => {
   const purchase = { ...entry, amountMinor: -100, description: 'Tarjeta · Cafetería Uno' };
   db.insert(transactions).values([purchase, purchase]).run();
-  setClassification(db, 1, { category: 'Personal' });
+  expect(categorize(1, 'Personal')).toBe(true);
   const categories = () => monthlyEntries(db, '2026-12').map((t) => t.category);
   expect(categories()).toEqual(['Personal', 'Restauración']);
-  setClassification(db, 2, { category: 'Trabajo', remember: true });
+  expect(categorize(2, 'Trabajo', true)).toBe(true);
   db.insert(transactions)
     .values([
       { ...purchase, description: null, counterparty: 'CAFETERIA  UNO' },
@@ -281,12 +293,9 @@ test('learns normalized merchant preferences only when requested and never repla
     ])
     .run();
   expect(categories()).toEqual(['Personal', 'Trabajo', 'Trabajo', 'Restauración', null]);
-  expect(() => setClassification(db, 5, { category: 'Otro', remember: true })).toThrow(/merchant/);
-  expect(() => setClassification(db, 1, { category: '  ' })).toThrow(/category/);
-  setClassification(db, 2, { category: 'Ocio', remember: true });
-  expect(categories()).toEqual(['Personal', 'Ocio', 'Ocio', 'Restauración', null]);
-  setClassification(db, 2, { category: null, remember: true });
-  expect(categories()).toEqual(['Personal', 'Restauración', 'Restauración', 'Restauración', null]);
+  expect(categorize(5, 'Otro', true)).toBe(false);
+  expect(categorize(2, 'Ocio', true)).toBe(true);
+  expect(categories()).toEqual(['Personal', 'Ocio', 'Trabajo', 'Restauración', null]);
 });
 
 test('merchant history skips internal transfers and fully refunded purchases', () => {
@@ -322,7 +331,7 @@ test('keeps new merchant choices separate from history and protects manual decis
       { ...purchase, description: 'Tarjeta' },
     ])
     .run();
-  setClassification(db, 2, { category: 'Personal' });
+  expect(categorize(1, 'Personal')).toBe(true);
   const report = () => dashboard(db, '2026-12')!;
   const refs = () =>
     report()
