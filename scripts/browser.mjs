@@ -39,6 +39,16 @@ try {
     db.insert(accounts)
       .values([1, 2].map((bankId) => ({ name: 'Test', bankId, currency })))
       .run();
+    db.insert(accounts).values({ name: 'Test', bankId: 2, currency: 'USD' }).run();
+    db.insert(balances)
+      .values({
+        accountId: 3,
+        amountMinor: 12345,
+        currency: 'USD',
+        kind: 'ITBD',
+        capturedAt: new Date('2026-03-05T12:00:00'),
+      })
+      .run();
     const base = { accountId: 1, status: 'booked', currency, bookingDate: '2026-03-03' };
     db.insert(transactions)
       .values([
@@ -186,6 +196,15 @@ try {
     .filter({ hasText: 'Synthetic Merchant' })
     .filter({ hasText: 'Personal' })
     .waitFor();
+  await click('Cuentas');
+  await page.getByLabel('Divisa').selectOption('USD');
+  await page
+    .locator('.allocation')
+    .getByText(/123,45/)
+    .waitFor();
+  await click('Resumen');
+  await wait('Gasto diario');
+  assert.equal(await page.getByLabel('Divisa').count(), 0);
   await click('Cuentas');
   await page.locator('button.bookRow').filter({ hasText: 'imagin' }).click();
   await page.locator('.accountPair .entry').filter({ hasText: 'Example Person' }).click();

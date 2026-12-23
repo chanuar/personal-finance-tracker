@@ -69,6 +69,10 @@ export default function Dashboard({ sync }: { sync: boolean }) {
           controller.signal,
         );
         if (!controller.signal.aborted) {
+          if (!data && !inAccounts && period.currency) {
+            select({});
+            return;
+          }
           setReport(data);
           setFilters((current) =>
             current.selected ? { ...current, selected: undefined } : current,
@@ -172,11 +176,22 @@ export default function Dashboard({ sync }: { sync: boolean }) {
           {!failed && (
             <p role="status">
               {report === null
-                ? 'Conecta un banco o importa un extracto PDF de Trade Republic para empezar.'
+                ? inAccounts
+                  ? 'Aún no hay saldos registrados.'
+                  : 'No hay movimientos. Conecta un banco o importa un extracto PDF de Trade Republic.'
                 : 'Cargando movimientos…'}
             </p>
           )}
-          {report === null && <StatementImport onImport={refresh} />}
+          {report === null && (
+            <>
+              {!inAccounts && (
+                <button className="textlink" onClick={() => go('Cuentas')}>
+                  Ver cuentas
+                </button>
+              )}
+              <StatementImport onImport={refresh} />
+            </>
+          )}
           {settings}
         </main>
       </div>
