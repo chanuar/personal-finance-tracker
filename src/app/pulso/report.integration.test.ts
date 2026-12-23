@@ -19,6 +19,49 @@ import { movements, bizum } from './views';
 
 vi.mock('server-only', () => ({}));
 
+test('opens accounts with only balances and limits spending reports to booked currencies', () => {
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, { migrationsFolder: 'drizzle' });
+    db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+    db.insert(accounts)
+      .values(['USD', 'EUR'].map((currency) => ({ bankId: 1, name: 'Test', currency })))
+      .run();
+    db.insert(balances)
+      .values({
+        accountId: 1,
+        currency: 'USD',
+        kind: 'ITBD',
+        capturedAt: new Date('2024-01-03T12:00:00'),
+        amountMinor: 12345,
+      })
+      .run();
+    expect(dashboard(db)).toBeNull();
+    expect(dashboard(db, undefined, undefined, true)).toMatchObject({
+      month: '2024-01',
+      currency: 'USD',
+      rows: [],
+      bookedMonths: [],
+      holdings: [{ bank: 'Test', series: { '2024-01': { amount: 12345 } } }],
+    });
+    db.insert(transactions)
+      .values({
+        accountId: 2,
+        currency: 'EUR',
+        status: 'booked',
+        bookingDate: '2024-02-01',
+        amountMinor: 100,
+      })
+      .run();
+    expect(dashboard(db)?.currencies).toEqual(['EUR']);
+    expect(dashboard(db, undefined, undefined, true)?.currencies).toEqual(['EUR', 'USD']);
+    expect(dashboard(db, undefined, 'USD', true)?.rows).toEqual([]);
+    expect(dashboard(db, undefined, 'USD')).toBeNull();
+  } finally {
+    db.$client.close();
+  }
+});
+
 test('shows local history and the last successful sync across consent renewals', () => {
   const db = openDatabase(':memory:');
   try {

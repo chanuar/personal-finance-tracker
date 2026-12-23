@@ -12,6 +12,7 @@ import { digest, lastSync, latest } from './banking/consent';
 import type { openDatabase } from './database/client';
 import {
   accounts,
+  balances,
   banks,
   categories,
   transactions,
@@ -134,6 +135,16 @@ export function dashboard(
       where status='booked' order by month desc, currency
     `);
     const currencies = [...new Set(periods.map((p) => p.currency))];
+    if (includeBalances) {
+      const observed = tx.all<{ currency: string }>(
+        sql`select distinct currency from ${balances} order by currency`,
+      );
+      for (const { currency } of observed) {
+        if (currencies.includes(currency)) continue;
+        if (accountBalances(tx, currency).some((bank) => Object.keys(bank.series).length))
+          currencies.push(currency);
+      }
+    }
     const currency = requestedCurrency ?? (currencies.includes('EUR') ? 'EUR' : currencies[0]);
     if (!currency || !currencies.includes(currency)) return null;
     const holdings = includeBalances
