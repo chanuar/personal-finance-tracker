@@ -639,3 +639,23 @@ test('requires a common source bank and date before suggesting partial name matc
     { debitId: 1, creditId: 2, reason: 'counterparty', ambiguous: false },
   ]);
 });
+
+test('preserves the prior merchant rule on fully reimbursed purchases when changing future rules', () => {
+  const charge = { ...entry, amountMinor: -300, description: 'Sample' };
+  db.insert(transactions).values(charge).run();
+  expect(categorize(1, 'Personal', true)).toBe(true);
+  db.insert(transactions)
+    .values([charge, { ...entry, amountMinor: 300, description: 'Bizum' }])
+    .run();
+  linkTransactions(db, [{ kind: 'reimbursement', debitId: 2, creditId: 3, amountMinor: 300 }]);
+  expect(dashboard(db)!.rows.at(-1)!.sameMerchant).toBe(0);
+  expect(categorize(1, 'Compras', true)).toBe(true);
+  unlinkTransactions(db, 2, 3);
+  db.insert(transactions).values(charge).run();
+  expect(monthlyEntries(db, '2026-12').map((e) => e.category)).toEqual([
+    'Compras',
+    'Personal',
+    null,
+    'Compras',
+  ]);
+});

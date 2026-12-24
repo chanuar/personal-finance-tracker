@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { openDatabase } from './database/client';
 import {
   categories,
@@ -128,14 +128,19 @@ export function classify(
   return { kind, bizum, merchant, suggestion };
 }
 
-export function merchantHistory(tx: Pick<Database, 'all'>) {
+export function merchantHistory(tx: Pick<Database, 'all'>, preserveAfter?: number) {
   const rows = tx.all<Posting & { id: number }>(sql`
     select id, amount_minor as amountMinor, details as description, party as counterparty, bank_details as bankDescription, kind_override as kindOverride
     from ${postingsWithDetails} p
     where status='booked' and amount_minor<0 and not category_cleared
       and category_origin is not 'manual'
-      and not exists (select 1 from ${transactionLinks} where debit_id=p.id
-        group by debit_id having sum(amount_minor) >= -p.amount_minor)
+      and ${
+        preserveAfter !== undefined
+          ? sql`p.id > ${preserveAfter} and p.category_id is null`
+          : sql`not exists (select 1 from ${transactionLinks} where debit_id=p.id
+        group by debit_id having sum(amount_minor) >= -p.amount_minor)`
+      }
+      order by p.id
   `);
   const history = new Map<string, number[]>();
   for (const row of rows) {
@@ -159,10 +164,9 @@ export function saveCategory(
 }
 
 export function rememberCategory(
-  tx: Pick<Database, 'select' | 'insert' | 'update' | 'get'>,
+  tx: Pick<Database, 'select' | 'insert' | 'update' | 'get' | 'all'>,
   merchant: string,
   categoryId: number,
-  history: number[],
 ) {
   const previous = tx
     .select()
@@ -170,11 +174,11 @@ export function rememberCategory(
     .where(eq(merchantRules.merchant, merchant))
     .get();
   if (previous) {
-    const affected = history.filter((id) => id > previous.afterId);
+    const affected = merchantHistory(tx, previous.afterId).get(merchant) ?? [];
     if (affected.length)
       tx.update(transactions)
         .set({ categoryId: previous.categoryId, categoryOrigin: 'rule' })
-        .where(and(inArray(transactions.id, affected), isNull(transactions.categoryId)))
+        .where(inArray(transactions.id, affected))
         .run();
   }
   const { afterId } = tx.get<{ afterId: number }>(

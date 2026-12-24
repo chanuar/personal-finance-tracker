@@ -340,12 +340,13 @@ export function editCategories(db: Database, edit: CategoryEdit) {
       if (name && (edit.color ? existing : !existing || existing.name !== name)) return false;
       const merchantEdit = edit.remember || edit.history !== undefined;
       if (merchantEdit && (!name || rows.length !== 1 || !learnable(entry))) return false;
-      const history = merchantEdit
-        ? (merchantHistory(tx).get(entry.merchant) ?? []).filter((id) => id !== entry.id)
-        : [];
+      const history =
+        edit.history !== undefined
+          ? (merchantHistory(tx).get(entry.merchant) ?? []).filter((id) => id !== entry.id)
+          : [];
       if (edit.history !== undefined && history.length !== edit.history) return false;
       const categoryId = name ? saveCategory(tx, name, edit.color) : null;
-      if (categoryId && edit.remember) rememberCategory(tx, entry.merchant, categoryId, history);
+      if (categoryId && edit.remember) rememberCategory(tx, entry.merchant, categoryId);
       if (categoryId && edit.history)
         tx.update(transactions)
           .set({ categoryId, categoryOrigin: 'rule' })
