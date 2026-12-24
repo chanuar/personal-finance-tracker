@@ -149,6 +149,28 @@ test('uses payment metadata as evidence and keeps ambiguous credits out of Bizum
   expect(db.select().from(transactionSources).all()).toHaveLength(4);
 });
 
+async function resync(rows: Record<string, unknown>[]) {
+  db.update(connections).set({ attemptedAt: null }).run();
+  client.history.mockResolvedValueOnce(rows);
+  client.balances.mockResolvedValueOnce([]);
+  await sync(db, client, bank);
+  return dashboard(db)!;
+}
+
+test('upgrades a generic payment code to explicit Bizum evidence and retains it', async () => {
+  const code = { code: 'PMNT', sub_code: 'TEST' };
+  const credit = {
+    ...purchase,
+    credit_debit_indicator: 'CRDT',
+    entry_reference: 'a',
+    bank_transaction_code: code,
+  };
+  expect((await resync([credit])).rows[0]?.bizum).toBe(false);
+  const explicit = { ...credit, bank_transaction_code: { ...code, description: 'Bizum' } };
+  expect((await resync([explicit])).rows[0]?.bizum).toBe(true);
+  expect((await resync([credit])).rows[0]?.bizum).toBe(true);
+});
+
 test('keeps duplicate card purchases distinct across tabs, statements and repeated downloads', async () => {
   const coffee = {
     bookingDate: purchase.booking_date,

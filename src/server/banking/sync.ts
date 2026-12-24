@@ -221,7 +221,10 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
             requireValid(
               previous.bookingDate === row.bookingDate && previous.amountMinor === row.amountMinor,
             );
-            if (bankCode && !previous.bankCode)
+            if (
+              bankCode &&
+              (!previous.bankCode || (bankCode === 'bizum' && previous.bankCode !== 'bizum'))
+            )
               tx.update(transactionSources)
                 .set({ bankCode })
                 .where(eq(transactionSources.id, previous.id))
