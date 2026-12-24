@@ -43,7 +43,7 @@ export async function PATCH(request: Request) {
       (body.automatic !== undefined &&
         (typeof body.automatic !== 'boolean' || body.category !== null)) ||
       (body.remember !== undefined && typeof body.remember !== 'boolean') ||
-      (body.history !== undefined && (!Number.isSafeInteger(body.history) || body.history <= 0)) ||
+      (body.history !== undefined && !validRef(body.history)) ||
       ((body.history !== undefined || body.remember) &&
         (body.entries.length !== 1 || !body.category))
     )

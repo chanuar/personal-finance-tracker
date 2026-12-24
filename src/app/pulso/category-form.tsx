@@ -43,7 +43,7 @@ export function CategoryForm({
           color: create ? String(form.get('color')) : undefined,
           automatic: choice === 'auto' || undefined,
           remember: form.has('remember'),
-          history: form.has('history') && count ? count : undefined,
+          history: form.has('history') ? row?.historyRef : undefined,
         });
       }}
     >

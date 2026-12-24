@@ -352,7 +352,7 @@ test('keeps new merchant choices separate from history and protects manual decis
   expect(report().rows.at(-3)?.sameMerchant).toBe(1);
   for (const ref of refs().slice(3))
     expect(editCategories(db, { ...edit, entries: [ref] })).toBe(false);
-  expect(editCategories(db, { ...edit, history: 2 })).toBe(false);
+  expect(editCategories(db, { ...edit, history: 'a'.repeat(64) })).toBe(false);
   expect(editCategories(db, edit)).toBe(true);
   expect(report().options).toContainEqual({ name: 'Trabajo', color: '#abcdef' });
   expect(monthlyEntries(db, '2026-11')[0]?.category).toBe('Restauración');
@@ -370,7 +370,7 @@ test('keeps new merchant choices separate from history and protects manual decis
       remember: false,
       category: 'Compras',
       entries: [refs()[2]!],
-      history: 3,
+      history: report().rows.at(-3)!.historyRef,
     }),
   ).toBe(true);
   expect(monthlyEntries(db, '2026-11')[0]?.category).toBe('Compras');
@@ -658,4 +658,24 @@ test('preserves the prior merchant rule on fully reimbursed purchases when chang
     null,
     'Compras',
   ]);
+});
+
+test('rejects a changed merchant selection even when the number of matches is unchanged', () => {
+  const charge = { ...entry, amountMinor: -123, description: 'Sample' };
+  db.insert(transactions).values([charge, charge]).run();
+  const selected = dashboard(db)!.rows.at(-1)!;
+  expect(selected.sameMerchant).toBe(1);
+  expect(categorize(2, 'Personal')).toBe(true);
+  db.insert(transactions).values(charge).run();
+  expect(dashboard(db)!.rows.at(-1)!.sameMerchant).toBe(1);
+  expect(
+    editCategories(db, {
+      action: 'classify',
+      month: '2026-12',
+      entries: [selected.ref],
+      category: 'Compras',
+      history: selected.historyRef,
+    }),
+  ).toBe(false);
+  expect(monthlyEntries(db, '2026-12').map((e) => e.category)).toEqual([null, 'Personal', null]);
 });
