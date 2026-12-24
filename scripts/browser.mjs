@@ -230,6 +230,14 @@ try {
   );
   await click('Ocultar importes');
   await scan('Modo privado');
+  await page.reload();
+  await button('Mostrar importes').waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /Prueba|Example Person|Merchant|€/);
+  await page.getByRole('link', { name: 'Configuración y conexiones' }).click();
+  await click('← Volver a Pulso');
+  await button('Mostrar importes').waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /Prueba|Example Person|Merchant|€/);
+  assert.doesNotMatch(await page.locator('.points button').first().getAttribute('aria-label'), /€/);
   await click('Movimientos');
   assert.doesNotMatch(await page.locator('main').innerText(), /Prueba|Example Person|Merchant|€/);
   await click('Bizum');

@@ -50,7 +50,15 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const [bank, setBank] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [trail, setTrail] = useState<Detail[]>([]);
-  const [hidden, hide] = useState(false);
+  const [hidden, hide] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return sessionStorage.getItem('pulso:private') === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [privacyUnsaved, setPrivacyUnsaved] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
   const previousPage = useRef(page);
@@ -138,6 +146,9 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const status = (
     <>
       {report !== undefined && <AutoSync enabled={sync} onSync={refresh} />}
+      {privacyUnsaved && (
+        <p role="alert">No se pudo guardar la preferencia de privacidad para esta pestaña.</p>
+      )}
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -286,6 +297,12 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 onClick={() => {
                   if (!hidden) setFilters({ ...filters, query: '', selected: undefined });
                   hide(!hidden);
+                  try {
+                    sessionStorage.setItem('pulso:private', hidden ? '0' : '1');
+                    setPrivacyUnsaved(false);
+                  } catch {
+                    setPrivacyUnsaved(true);
+                  }
                 }}
               >
                 {icon(hidden ? 'off' : 'eye', 19)}
