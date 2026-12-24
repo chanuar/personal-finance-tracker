@@ -97,3 +97,16 @@ test('ignores Bizum, linked transfers, stale pairs, variable prices and differen
   charge('Old', '2024-09-01');
   expect(read().suggestions).toEqual([]);
 });
+
+test.each([
+  ['2025-01-31', '2025-02-28', 1, '2025-03-31'],
+  ['2025-01-31', '2025-03-01', 1, '2025-03-31'],
+  ['2024-12-01', '2025-02-28', 3, '2025-06-01'],
+] as const)('checks the calendar interval between %s and %s', (prior, last, months, next) => {
+  charge('Music', prior);
+  charge('Music', last);
+  const candidate = read().suggestions[0]!;
+  expect(candidate).toMatchObject({ previous: prior, last, months, anchor: prior });
+  expect(change({ action: 'save', plan: candidate, ref: candidate.ref })).toBe(true);
+  expect(read().items[0]?.next).toBe(next);
+});

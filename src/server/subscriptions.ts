@@ -11,6 +11,7 @@ export type Change =
   | { action: 'save'; ref?: string; plan: Plan }
   | { action: 'archive' | 'restore' | 'dismiss'; ref: string };
 
+const intervals = [1, 3, 6, 12];
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -36,7 +37,7 @@ export function validPlan(plan: Plan) {
     Number.isSafeInteger(plan.amountMinor) &&
     plan.amountMinor > 0 &&
     plan.amountMinor <= 1_000_000_000 &&
-    [1, 3, 6, 12].includes(plan.months) &&
+    intervals.includes(plan.months) &&
     typeof plan.anchor === 'string' &&
     /^(19|20)\d\d-\d\d-\d\d$/.test(plan.anchor) &&
     Number.isFinite(Date.parse(plan.anchor)) &&
@@ -84,14 +85,20 @@ function candidates(db: Reader, currency: string, today: string, saved: Saved[])
       saved.some((s) => s.source === source || (!s.source && normalize(s.name) === last.merchant))
     )
       return [];
-    const months = monthIndex(last.date) - monthIndex(prior.date);
-    const plan = { name: last.merchant, amountMinor: last.price, anchor: last.date, months };
-    if (!validPlan(plan) || Math.abs(prior.price - last.price) > prior.price * 0.1) return [];
-    const expected = addMonths(prior.date, months);
     const day = 86400000;
+    const months = intervals.find(
+      (n) => Math.abs(Date.parse(last.date) - Date.parse(addMonths(prior.date, n))) <= 4 * day,
+    );
+    if (!months || Math.abs(prior.price - last.price) > prior.price * 0.1) return [];
+    const expected = addMonths(prior.date, months);
+    const keepPrior =
+      monthIndex(last.date) !== monthIndex(expected) ||
+      (expected === last.date && prior.date.slice(8) > last.date.slice(8));
+    const anchor = keepPrior ? prior.date : last.date;
+    const plan = { name: last.merchant, amountMinor: last.price, anchor, months };
     if (
-      Math.abs(Date.parse(last.date) - Date.parse(expected)) > 4 * day ||
-      Date.parse(addMonths(last.date, months)) + 7 * day < Date.parse(today)
+      !validPlan(plan) ||
+      Date.parse(addMonths(anchor, keepPrior ? 2 * months : months)) + 7 * day < Date.parse(today)
     )
       return [];
     return [
@@ -100,6 +107,7 @@ function candidates(db: Reader, currency: string, today: string, saved: Saved[])
         source,
         bank: last.bank,
         previous: prior.date,
+        last: last.date,
         ref: digest(JSON.stringify([source, prior, last])),
       },
     ];
@@ -135,13 +143,14 @@ export function readSubscriptions(db: Database, currency: string, today = localD
     );
     if (!Number.isSafeInteger(annual)) throw new RangeError('Invalid annual total');
     const suggestions = candidates(tx, currency, today, saved).map(
-      ({ name, amountMinor, anchor, months, bank, previous, ref }) => ({
+      ({ name, amountMinor, anchor, months, bank, previous, last, ref }) => ({
         name,
         amountMinor,
         anchor,
         months,
         bank,
         previous,
+        last,
         ref,
       }),
     );

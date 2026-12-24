@@ -282,7 +282,7 @@ export default function Subscriptions({
               </div>
               <div className="muted">
                 {day(item.previous)}
-                <small>{day(item.anchor)}</small>
+                <small>{day(item.last)}</small>
               </div>
               {money(item.amountMinor)}
               {!hidden && (
