@@ -58,13 +58,19 @@ test('upgrades a populated pre-classification database twice without losing edit
   const existing = openDatabase(join(directory, 'existing.sqlite'));
   try {
     const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
-    journal.entries = journal.entries.slice(0, 4);
     mkdirSync(join(directory, 'meta'));
-    writeFileSync(join(directory, 'meta', '_journal.json'), JSON.stringify(journal));
     for (const { tag } of journal.entries)
       copyFileSync('drizzle/' + tag + '.sql', join(directory, tag + '.sql'));
-    migrate(existing, { migrationsFolder: directory });
-    expect(hasFinancialSchema(existing)).toBe(false);
+    function migratePartially(count: number) {
+      const entries = journal.entries.slice(0, count);
+      writeFileSync(
+        join(directory, 'meta', '_journal.json'),
+        JSON.stringify({ ...journal, entries }),
+      );
+      migrate(existing, { migrationsFolder: directory });
+      expect(hasFinancialSchema(existing)).toBe(false);
+    }
+    migratePartially(4);
     existing.$client.exec(`
       INSERT INTO banks (id,country,name) VALUES (1,'ES','Test');
       INSERT INTO accounts (id,bank_id,name,currency) VALUES (1,1,'Card','EUR');
@@ -74,6 +80,7 @@ test('upgrades a populated pre-classification database twice without losing edit
                (2,1,'EUR',100,'2026-03-02','booked',NULL,NULL);
       INSERT INTO transaction_links (debit_id,credit_id,amount_minor,kind) VALUES (1,2,100,'reimbursement');
     `);
+    for (let count = 5; count < journal.entries.length; count++) migratePartially(count);
     migrate(existing, migrations);
     migrate(existing, migrations);
     expect(hasFinancialSchema(existing)).toBe(true);

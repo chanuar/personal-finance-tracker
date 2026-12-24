@@ -44,7 +44,11 @@ export default function Setup({
           <dl>
             <div>
               <dt>Base de datos SQLite</dt>
-              <dd>Disponible</dd>
+              <dd data-ready={status.ready}>
+                {status.ready
+                  ? 'Disponible'
+                  : 'Ejecuta npm run db:migrate para preparar la base de datos'}
+              </dd>
             </div>
             <div>
               <dt>Configuración de Enable Banking</dt>
@@ -75,9 +79,10 @@ export default function Setup({
             Volver a comprobar
           </button>
         </form>
-        {process.env.LOCAL_BANK_HTTPS === '1' && status?.configured && status.keyCount === 1 && (
-          <Banking searchParams={searchParams} />
-        )}
+        {process.env.LOCAL_BANK_HTTPS === '1' &&
+          status?.ready &&
+          status.configured &&
+          status.keyCount === 1 && <Banking searchParams={searchParams} />}
       </main>
     </>
   );
