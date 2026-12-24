@@ -256,6 +256,37 @@ test('requests earlier history with explicit bounds and preserves the recent che
   expect(db.select().from(transactions).all()).toHaveLength(3);
 });
 
+test('advances across an empty quarter but retries a range ignored by the bank', async () => {
+  await sync(db, client, bank);
+  const checkpoint = latest(db, bank)?.syncedAt;
+  const older = () => {
+    db.update(connections).set({ attemptedAt: null }).run();
+    return sync(db, client, bank, true);
+  };
+  client.history.mockResolvedValueOnce([]);
+  await older();
+  await expect(older()).rejects.toThrow();
+  const expected = { date_from: '2025-09-02', date_to: '2025-11-30' };
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), expected);
+  client.history.mockResolvedValueOnce([{ ...purchase, booking_date: expected.date_to }]);
+  await older();
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), expected);
+  expect(latest(db, bank)?.syncedAt).toEqual(checkpoint);
+  expect(db.select().from(transactions).all()).toHaveLength(3);
+});
+
+test('can request history before the first sync with no bank postings', async () => {
+  client.history.mockResolvedValue([]);
+  await sync(db, client, bank);
+  const first = latest(db, bank)!.syncedAt!.getTime();
+  db.update(connections).set({ attemptedAt: null }).run();
+  await sync(db, client, bank, true);
+  expect(client.history).toHaveBeenLastCalledWith(expect.anything(), {
+    date_from: new Date(first - 90 * 86400000).toISOString().slice(0, 10),
+    date_to: new Date(first - 86400000).toISOString().slice(0, 10),
+  });
+});
+
 test('a malformed last entry rolls back the balance and all preceding movements', async () => {
   client.history.mockResolvedValue([purchase, { ...purchase, booking_date: '2026-02-30' }]);
   await expect(sync(db, client, bank)).rejects.toThrow();

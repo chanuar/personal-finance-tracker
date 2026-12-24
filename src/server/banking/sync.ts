@@ -90,7 +90,7 @@ export function postings(rows: Record<string, unknown>[], currency: string) {
 async function download(
   db: Database,
   client: BankingClient,
-  account: { accountId: number; uid: string; currency: string },
+  account: { accountId: number; uid: string; currency: string; historyFrom: string | null },
   since: Date | null,
   older: boolean,
   until?: Date,
@@ -108,8 +108,11 @@ async function download(
         ),
       )
       .get()!;
-    requireValid(first);
-    const start = Date.parse(first);
+    requireValid(since);
+    const start = Math.min(
+      first ? Date.parse(first) : since.getTime(),
+      account.historyFrom ? Date.parse(account.historyFrom) : since.getTime(),
+    );
     range = { date_from: dateOnly(start - 90 * day), date_to: dateOnly(start - day) };
   } else if (until) {
     range = {
@@ -136,7 +139,11 @@ async function download(
         };
       });
   const entries = postings(await client.history(uid, range), currency);
-  return { snapshot, entries, accountId };
+  if (older && range?.date_to) {
+    const { date_from, date_to } = range;
+    requireValid(entries.every((e) => e.bookingDate >= date_from && e.bookingDate <= date_to));
+  }
+  return { snapshot, entries, accountId, historyFrom: older ? range?.date_from : undefined };
 }
 
 export async function sync(db: Database, client: BankingClient, bank: string, older = false) {
@@ -172,6 +179,7 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
       accountId: accounts.id,
       uid: accountConnections.providerAccountId,
       currency: accounts.currency,
+      historyFrom: accounts.historyFrom,
     })
     .from(accountConnections)
     .innerJoin(accounts, eq(accounts.id, accountConnections.accountId))
@@ -188,7 +196,9 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
       requireValid(
         current?.id === id && active(current) && current.attemptedAt?.getTime() === now.getTime(),
       );
-      for (const { snapshot, entries, accountId } of downloads) {
+      for (const { snapshot, entries, accountId, historyFrom } of downloads) {
+        if (historyFrom)
+          tx.update(accounts).set({ historyFrom }).where(eq(accounts.id, accountId)).run();
         for (const row of snapshot)
           tx.insert(balances)
             .values({ ...row, capturedAt: now })

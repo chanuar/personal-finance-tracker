@@ -63,6 +63,7 @@ export const accounts = sqliteTable(
     currency: text().notNull(),
     ibanHash: text('iban_hash'),
     providerHash: text('provider_hash'),
+    historyFrom: text('history_from'),
   },
   (t) => [
     unique().on(t.id, t.bankId),
