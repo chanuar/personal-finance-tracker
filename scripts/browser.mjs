@@ -196,6 +196,16 @@ try {
     .filter({ hasText: 'Synthetic Merchant' })
     .filter({ hasText: 'Personal' })
     .waitFor();
+  await click('Limpiar');
+  const category = page.getByLabel('Categoría', { exact: true });
+  await category.selectOption({ label: 'Personal' });
+  await page.locator('button.row').click();
+  await page.getByText('Editar categoría', { exact: true }).click();
+  await page.getByLabel('Asignar categoría').selectOption({ label: 'Compras' });
+  await click('Guardar categoría');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  assert.equal(await category.inputValue(), '');
+  assert.equal(await page.locator('button.row').count(), 6);
   await click('Cuentas');
   await page.getByLabel('Divisa').selectOption('USD');
   await page

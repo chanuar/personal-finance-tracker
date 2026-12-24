@@ -82,9 +82,13 @@ export default function Dashboard({ sync }: { sync: boolean }) {
             return;
           }
           setReport(data);
-          setFilters((current) =>
-            current.selected ? { ...current, selected: undefined } : current,
-          );
+          setFilters((current) => ({
+            ...current,
+            selected: undefined,
+            category: data?.rows.some((r) => r.category === current.category)
+              ? current.category
+              : undefined,
+          }));
           setTrail([]);
           setFailed(false);
         }
