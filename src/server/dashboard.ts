@@ -44,9 +44,6 @@ function categoryOptions(tx: Pick<Database, 'select'>) {
   ].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
-function otherPurchases(matches: Map<string, number[]>, entry: Entry) {
-  return (matches.get(entry.merchant) ?? []).filter((id) => id !== entry.id);
-}
 const historyRef = (ids: number[]) => digest(JSON.stringify(ids));
 
 const labels = {
@@ -205,11 +202,15 @@ export function dashboard(
       }
     }
     const matches = merchantHistory(tx);
+    const fingerprints = new Map<string, string>();
     const rows = entries.map((entry, index) => {
       const { amountMinor, bank, date, kind, bizum, allocated, flow, income, spend, category } =
         entry;
       const transfer = suggestions.get(entry.id);
-      const others = learnable(entry) ? otherPurchases(matches, entry) : undefined;
+      const ids = matches.get(entry.merchant) ?? [];
+      const count = learnable(entry) ? ids.length - (ids.includes(entry.id) ? 1 : 0) : null;
+      if (count && !fingerprints.has(entry.merchant))
+        fingerprints.set(entry.merchant, historyRef(ids));
       return {
         index,
         ref: reference(entry),
@@ -236,8 +237,8 @@ export function dashboard(
         editable: editable(entry),
         pending: spend > 0 && !category,
         categoryOrigin: entry.categoryOrigin,
-        sameMerchant: others?.length ?? null,
-        historyRef: others?.length ? historyRef(others) : undefined,
+        sameMerchant: count,
+        historyRef: count ? fingerprints.get(entry.merchant) : undefined,
         variable: /^(casa|vivienda|alquiler|hipoteca)$/i.test(category ?? '') ? 0 : spend,
         category: categoryName(entry),
         links: (links.get(entry.id) ?? []).map(({ target, bank, date, amount, ref, note }) => ({
@@ -341,8 +342,9 @@ export function editCategories(db: Database, edit: CategoryEdit) {
       if (name && (edit.color ? existing : !existing || existing.name !== name)) return false;
       const merchantEdit = edit.remember || edit.history !== undefined;
       if (merchantEdit && (!name || rows.length !== 1 || !learnable(entry))) return false;
-      const history = edit.history !== undefined ? otherPurchases(merchantHistory(tx), entry) : [];
-      if (edit.history !== undefined && (!history.length || historyRef(history) !== edit.history))
+      const ids = edit.history !== undefined ? (merchantHistory(tx).get(entry.merchant) ?? []) : [];
+      const history = ids.filter((id) => id !== entry.id);
+      if (edit.history !== undefined && (!history.length || historyRef(ids) !== edit.history))
         return false;
       const categoryId = name ? saveCategory(tx, name, edit.color) : null;
       if (categoryId && edit.remember) rememberCategory(tx, entry.merchant, categoryId);
