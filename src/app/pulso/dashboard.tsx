@@ -44,12 +44,16 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const [period, select] = useState<{ month?: string; currency?: string; snapshotOnly?: boolean }>(
     {},
   );
-  const [version, refresh] = useReducer((n: number) => n + 1, 0);
+  const [changes, refresh] = useReducer((n: number) => n + 1, 0);
   const [page, setPage] = useState<Page>('Resumen');
   const inAccounts = page === 'Cuentas' || page === 'Detalle';
   const [bank, setBank] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [trail, setTrail] = useState<Detail[]>([]);
+  const [downloads, synced] = useReducer((n: number) => n + 1, 0);
+  const [applied, setApplied] = useState(0);
+  if (!trail.length && !filters.selected && applied !== downloads) setApplied(downloads);
+  const version = changes + applied;
   const [hidden, hide] = useState(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -149,7 +153,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   }
   const status = (
     <>
-      {report !== undefined && <AutoSync enabled={sync} onSync={refresh} />}
+      {report !== undefined && <AutoSync enabled={sync} onSync={synced} />}
       {privacyUnsaved && (
         <p role="alert">No se pudo guardar la preferencia de privacidad para esta pestaña.</p>
       )}
