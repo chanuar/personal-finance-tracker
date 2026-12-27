@@ -37,6 +37,9 @@ export function pendingSources(tx: Pick<Database, 'all'>, month: string, currenc
       ids,
       targets,
       statement: !!group[0]!.statement,
+      ordinal: group[0]!.statement
+        ? Number(group[0]!.sourceKey.split('/')[1]) || undefined
+        : undefined,
     };
   });
 }

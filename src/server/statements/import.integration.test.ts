@@ -154,7 +154,7 @@ test('links a unique bank entry and leaves repeated purchases for review across 
   expect(entries[1]?.description).toBeNull();
   const review = () => dashboard(db, first.start.slice(0, 7), 'EUR', true)!;
   const { pending, rows, totals } = review();
-  expect(pending).toHaveLength(2);
+  expect(pending?.map((source) => source.ordinal)).toEqual([1, 2]);
   expect(pending![0]!.indices).toHaveLength(2);
   const edit = {
     action: 'match' as const,

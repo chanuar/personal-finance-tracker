@@ -354,6 +354,7 @@ try {
   assert.equal(await page.locator('.review').count(), 0);
   await click('Mostrar importes');
   await page.locator('.review summary').first().click();
+  await wait(/Movimiento 1 del día en el extracto/);
   await page.getByText('Posibles traspasos · 2').click();
   for (const width of [320, 1366]) {
     await page.setViewportSize({ width, height: 850 });

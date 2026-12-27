@@ -276,9 +276,10 @@ export function dashboard(
       };
     });
     const pending = includeBalances
-      ? pendingSources(tx, month, currency).map(({ ref, statement, targets }) => ({
+      ? pendingSources(tx, month, currency).map(({ ref, statement, ordinal, targets }) => ({
           ref,
           statement,
+          ordinal,
           indices: targets.map((target) => positions.get(target)!),
         }))
       : undefined;

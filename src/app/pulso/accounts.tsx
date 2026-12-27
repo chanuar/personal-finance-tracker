@@ -260,7 +260,7 @@ function Review({ v, review }: Pick<Props, 'v' | 'review'>) {
         Comprueba las coincidencias de {v.monthName} en tu banco. Si tienes dudas, déjalas
         pendientes.
       </p>
-      {pending.map(({ ref, statement, indices }, i) => {
+      {pending.map(({ ref, statement, ordinal, indices }, i) => {
         const row = v.rows[indices[0]!]!;
         return (
           <details key={ref}>
@@ -269,6 +269,7 @@ function Review({ v, review }: Pick<Props, 'v' | 'review'>) {
               {v.format(row.amount, true)}
             </summary>
             <p>
+              {ordinal && <>Movimiento {ordinal} del día en el extracto. </>}
               Vincula el registro a un movimiento ya contabilizado. Su clasificación automática
               puede cambiar.
             </p>
@@ -329,8 +330,9 @@ function Review({ v, review }: Pick<Props, 'v' | 'review'>) {
               <label className="check" key={debit.ref + credit.ref}>
                 <input type="radio" name="pair" value={debit.ref + credit.ref} required />
                 <span>
-                  {i + 1}. {v.format(amount)} · {debit.bank} ({date(debit.date)}) → {credit.bank} (
-                  {date(credit.date)})
+                  {i + 1}. {v.format(amount)} · {debit.bank}{' '}
+                  <time dateTime={debit.date}>({date(debit.date)})</time> → {credit.bank}{' '}
+                  <time dateTime={credit.date}>({date(credit.date)})</time>
                   <small>
                     {debit.name} → {credit.name}
                   </small>

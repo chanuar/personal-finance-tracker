@@ -462,6 +462,9 @@
     flex: none;
     accent-color: var(--hi);
   }
+  time {
+    white-space: nowrap;
+  }
   small {
     display: block;
   }
