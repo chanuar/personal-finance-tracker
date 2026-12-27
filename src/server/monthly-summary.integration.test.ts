@@ -300,6 +300,128 @@ test('moves a confirmed refund to the original purchase once and rolls back an i
   });
 });
 
+function addSeries(description: string, counterparty: string | null, remember = false) {
+  const charge = { ...entry, amountMinor: -3500, description, counterparty };
+  db.insert(transactions)
+    .values([
+      { ...charge, bookingDate: '2026-10-12' },
+      { ...charge, bookingDate: '2026-11-12' },
+    ])
+    .run();
+  for (const month of ['2026-10', '2026-11'])
+    expect(categorize(1, 'Trabajo', remember, month)).toBe(true);
+  return { ...charge, bookingDate: '2026-12-15' };
+}
+
+test('applies recurring financing to monthly reports and trends without editing the posting', () => {
+  const charge = addSeries('Cuota préstamo 1', 'Crédito Ejemplo');
+  db.insert(transactions)
+    .values({ ...charge, description: 'Cuota préstamo 3', counterparty: 'CREDITO EJEMPLO' })
+    .run();
+  const report = dashboard(db, '2026-12')!;
+  expect(report.rows).toMatchObject([
+    { kind: 'financing', category: 'Trabajo', categoryOrigin: 'rule', pending: false },
+  ]);
+  expect(JSON.stringify(report)).not.toMatch(/CREDITO EJEMPLO|accountId|Cuota préstamo/);
+  expect(report.totals).toMatchObject({ financingMinor: 3500, expensesMinor: 3500 });
+  expect(evolution(db, 'EUR').at(-1)?.spendingByCategory).toEqual([
+    { category: 'Trabajo', amountMinor: 3500 },
+  ]);
+  expect(db.select().from(transactions).where(eq(transactions.id, 3)).get()).toMatchObject({
+    categoryId: null,
+    categoryOrigin: null,
+  });
+  expect(dashboard(db, '2026-09')).toBeNull();
+  expect(monthlyEntries(db, '2026-11')).toMatchObject([{ categoryOrigin: 'manual' }]);
+});
+
+test('honors corrections, clearing and restoring a recurring merchant category', () => {
+  const charge = addSeries('Tarjeta · Estudio Norte', null);
+  db.insert(transactions)
+    .values([charge, { ...charge, bookingDate: '2027-01-12' }])
+    .run();
+  const latest = () => monthlyEntries(db, '2027-01')[0]!;
+  expect(latest()).toMatchObject({ category: 'Trabajo', recurring: true });
+  expect(categorize(1, 'Personal')).toBe(true);
+  expect(latest().category).toBeNull();
+  const clear = (automatic: boolean) =>
+    editCategories(db, {
+      action: 'classify',
+      month: '2026-12',
+      entries: [dashboard(db, '2026-12')!.rows[0]!.ref],
+      category: null,
+      automatic,
+    });
+  expect(clear(false)).toBe(true);
+  expect(monthlyEntries(db, '2026-12')[0]).toMatchObject({ category: null, recurring: false });
+  expect(latest().category).toBeNull();
+  expect(clear(true)).toBe(true);
+  expect(latest()).toMatchObject({ category: 'Trabajo', recurring: true });
+});
+
+test('withdraws an inferred category if a competing charge arrives across the month boundary', () => {
+  const charge = addSeries('Cuota préstamo', 'Example Finance');
+  db.update(transactions).set({ bookingDate: '2026-10-31' }).where(eq(transactions.id, 1)).run();
+  db.update(transactions).set({ bookingDate: '2026-11-30' }).where(eq(transactions.id, 2)).run();
+  db.insert(transactions)
+    .values({ ...charge, bookingDate: '2026-12-30' })
+    .run();
+  const before = dashboard(db, '2026-12')!.rows[0]!;
+  expect(before.category).toBe('Trabajo');
+  db.insert(transactions)
+    .values({ ...charge, bookingDate: '2027-01-02' })
+    .run();
+  for (const month of ['2026-12', '2027-01']) {
+    expect(dashboard(db, month)!.rows).toMatchObject([{ pending: true }]);
+  }
+  expect(
+    editCategories(db, {
+      action: 'classify',
+      month: '2026-12',
+      entries: [before.ref],
+      category: 'Ocio',
+    }),
+  ).toBe(false);
+});
+
+test('keeps saved merchant preferences ahead of monthly inference', () => {
+  const charge = addSeries('Estudio Norte', null);
+  db.insert(transactions)
+    .values({ ...charge, amountMinor: -2500, bookingDate: '2026-11-21' })
+    .run();
+  expect(categorize(2, 'Personal', true, '2026-11')).toBe(true);
+  db.insert(transactions).values(charge).run();
+  expect(monthlyEntries(db, '2026-12')[0]).toMatchObject({
+    category: 'Personal',
+    recurring: false,
+  });
+});
+
+test('excludes reimbursed charges and ignores pending duplicates', () => {
+  const charge = addSeries('Estudio Norte', null);
+  db.insert(transactions)
+    .values([
+      charge,
+      { ...charge, status: 'pending' },
+      { ...charge, amountMinor: 500, description: 'Bizum' },
+    ])
+    .run();
+  const payment = () => monthlyEntries(db, '2026-12').find((row) => row.id === 3);
+  expect(payment()?.recurring).toBe(true);
+  linkTransactions(db, [{ debitId: 3, creditId: 5, amountMinor: 500, kind: 'reimbursement' }]);
+  expect(payment()).toMatchObject({ spend: 3000, category: null, recurring: false });
+});
+
+test.each<[string, string | null]>([
+  ['Cuota préstamo', null],
+  ['Bizum', 'Example Person'],
+  ['Transferencia', 'Example Person'],
+])('does not learn a category for %s without a reliable payee', (description, party) => {
+  const charge = addSeries(description, party);
+  db.insert(transactions).values(charge).run();
+  expect(monthlyEntries(db, '2026-12')[0]).toMatchObject({ category: null, recurring: false });
+});
+
 test('learns normalized merchant preferences only when requested and never replaces manual edits', () => {
   const purchase = { ...entry, amountMinor: -100, description: 'Tarjeta · Cafetería Uno' };
   db.insert(transactions).values([purchase, purchase]).run();

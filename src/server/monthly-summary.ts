@@ -2,6 +2,7 @@ import 'server-only';
 
 import { eq, sql } from 'drizzle-orm';
 import { classify, exchangePattern, normalize, postingsWithDetails } from './classification';
+import { recurringCategories, type Charge } from './recurrence';
 import { isOwnTopUp, reviewTransfers } from './transaction-links';
 import type { openDatabase } from './database/client';
 import {
@@ -18,6 +19,7 @@ type Database = ReturnType<typeof openDatabase>;
 type Entry = Pick<
   typeof transactions.$inferSelect,
   | 'id'
+  | 'accountId'
   | 'currency'
   | 'amountMinor'
   | 'description'
@@ -94,7 +96,7 @@ export function monthlyEntries(
       .all();
     const preferences = new Map(saved.map((r) => [r.merchant, r]));
     const rows = tx.all<Entry>(sql`
-      select t.id, t.currency, t.amount_minor as amountMinor, t.party as counterparty, t.bank_details as bankDescription, t.note,
+      select t.id, t.account_id as accountId, t.currency, t.amount_minor as amountMinor, t.party as counterparty, t.bank_details as bankDescription, t.note,
         t.details as description, t.booking_date as date, b.name as bank, b.id as bankId,
         t.kind_override as kindOverride, c.name as category, t.category_origin as categoryOrigin,
         t.category_cleared as categoryCleared, t.bizum_confirmed as bizumConfirmed,
@@ -113,15 +115,20 @@ export function monthlyEntries(
       join ${accounts} a on a.id = t.account_id join ${banks} b on b.id = a.bank_id
       where t.status = 'booked' ${
         start
-          ? sql`and t.booking_date >= ${start}
-        and t.booking_date < date(${start}, '+1 month')`
+          ? sql`and ((t.booking_date >= ${start} and t.booking_date < date(${start}, '+1 month'))
+            or (t.account_id, t.amount_minor) in (
+              select account_id, amount_minor from ${transactions}
+              where status='booked' and amount_minor<0 and category_origin='manual'
+              group by account_id, amount_minor, category_id having count(*) >= 2
+            ))`
           : sql``
       }
       order by t.currency, t.booking_date, t.id
     `);
     const converted = exchanges(rows);
     const { ownDebits, ownTransfers } = review ?? reviewTransfers(tx);
-    return rows.map((row) => {
+    const charges: Charge[] = [];
+    const entries = rows.map((row) => {
       const { id, currency, amountMinor, allocated } = row;
       const { kind: inferred, bizum, merchant, suggestion } = classify(row);
       const manual = row.categoryCleared || row.categoryOrigin === 'manual';
@@ -140,9 +147,24 @@ export function monthlyEntries(
       const flow = kind === 'transfer' ? 0 : amountMinor;
       const remaining = flow < 0 ? flow + allocated : flow - allocated;
       const rule = preferences.get(merchant);
-      const category = row.categoryCleared
-        ? null
-        : (row.category ?? (rule && id > rule.afterId ? rule.name : suggestion));
+      const preferred = rule && id > rule.afterId ? rule.name : null;
+      if (!bizum && (kind === 'financing' || kind === 'expense') && amountMinor < 0) {
+        const payee = kind === 'financing' ? normalize(row.counterparty) : merchant;
+        if (payee)
+          charges.push({
+            id,
+            date: row.date,
+            accountId: row.accountId,
+            currency,
+            amountMinor,
+            kind,
+            payee,
+            manualCategory: manual ? row.category : null,
+            blocked:
+              !!allocated || !!row.categoryCleared || (!manual && !!(row.category || preferred)),
+          });
+      }
+      const category = row.categoryCleared ? null : (row.category ?? preferred ?? suggestion);
       return {
         id,
         currency,
@@ -174,10 +196,22 @@ export function monthlyEntries(
         flow,
         income: kind === 'income' || kind === 'interest' ? remaining : 0,
         spend: kind === 'expense' || kind === 'financing' || kind === 'refund' ? -remaining : 0,
+        recurring: false,
         category: kind === 'transfer' ? null : category,
         categoryOrigin: kind === 'transfer' ? null : manual ? 'manual' : category ? 'rule' : null,
       };
     });
+    const recurring = recurringCategories(charges);
+    const result = month ? entries.filter((entry) => entry.date.startsWith(month)) : entries;
+    for (const entry of result) {
+      const category = recurring.get(entry.id);
+      if (category) {
+        entry.category = category;
+        entry.categoryOrigin = 'rule';
+        entry.recurring = true;
+      }
+    }
+    return result;
   });
 }
 
