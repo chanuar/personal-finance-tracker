@@ -187,6 +187,18 @@ try {
   await wait('Importación completada. Copia de seguridad verificada.');
   await click('Cerrar extracto');
   await wait('Synthetic Merchant');
+  await page.locator('button.row').filter({ hasText: 'Synthetic Merchant' }).click();
+  await page.getByText('Marcar como traspaso propio', { exact: true }).click();
+  await scan('Traspaso sin contrapartida');
+  await click('Confirmar cuenta propia');
+  await wait('Traspaso propio guardado');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  await page.reload();
+  await page.locator('button.row').filter({ hasText: 'Trade Republic' }).click();
+  await page.getByText('Quitar marca de traspaso', { exact: true }).click();
+  await click('Retirar marca');
+  await wait('Marca de traspaso retirada');
+  await wait('Synthetic Merchant');
   await page.getByLabel('Buscar movimientos').fill('Synthetic');
   await click('Seleccionar');
   await click('Marcar todos');

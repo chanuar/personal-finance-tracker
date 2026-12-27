@@ -2,6 +2,7 @@ import {
   dashboard,
   evolution,
   editBizum,
+  editOwnership,
   editSource,
   editCategories,
   editLink,
@@ -24,6 +25,9 @@ export async function PATCH(request: Request) {
   if (!body || !validMonth(body.month)) return new Response(null, { status: 400 });
   if (body.action === 'match') {
     if (!validRef(body.source) || !validRef(body.entry)) return new Response(null, { status: 400 });
+  } else if (body.action === 'ownership') {
+    if (!validRef(body.entry) || typeof body.own !== 'boolean')
+      return new Response(null, { status: 400 });
   } else if (body.action === 'bizum') {
     if (!validRef(body.entry) || typeof body.confirmed !== 'boolean')
       return new Response(null, { status: 400 });
@@ -78,13 +82,15 @@ export async function PATCH(request: Request) {
       const saved =
         body.action === 'match'
           ? editSource(db, body)
-          : body.action === 'bizum'
-            ? editBizum(db, body)
-            : body.action === 'classify'
-              ? editCategories(db, body)
-              : body.action === 'describe'
-                ? editDescriptions(db, body)
-                : editLink(db, body);
+          : body.action === 'ownership'
+            ? editOwnership(db, body)
+            : body.action === 'bizum'
+              ? editBizum(db, body)
+              : body.action === 'classify'
+                ? editCategories(db, body)
+                : body.action === 'describe'
+                  ? editDescriptions(db, body)
+                  : editLink(db, body);
       return new Response(null, { status: saved ? 204 : 409 });
     } finally {
       db.$client.close();

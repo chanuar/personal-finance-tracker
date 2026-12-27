@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type {
   LinkEdit,
   SourceEdit,
+  OwnershipEdit,
   Report,
   DescriptionEdit,
   CategoryEdit,
@@ -67,7 +68,9 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     return () => clearTimeout(timer);
   }, [notice]);
 
-  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit | BizumEdit | SourceEdit) {
+  async function persist(
+    edit: LinkEdit | DescriptionEdit | CategoryEdit | BizumEdit | SourceEdit | OwnershipEdit,
+  ) {
     if (saving) return;
     save(true);
     setError('');
@@ -85,6 +88,10 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
       if (!res.ok) throw new Error();
       notify(
         {
+          ownership:
+            edit.action === 'ownership' && edit.own
+              ? 'Traspaso propio guardado'
+              : 'Marca de traspaso retirada',
           bizum:
             edit.action === 'bizum' && edit.confirmed
               ? 'Marcado como Bizum'
@@ -156,6 +163,28 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
               {r.bizumConfirmed ? 'Quitar marca de Bizum' : 'Marcar como Bizum'}
             </button>
           )}
+        {!r.links.length && (r.manualTransfer || (r.canMarkTransfer && !r.transfer)) && (
+          <details>
+            <summary>
+              {r.manualTransfer ? 'Quitar marca de traspaso' : 'Marcar como traspaso propio'}
+            </summary>
+            <p>
+              {r.manualTransfer
+                ? 'Se volverá a clasificar el movimiento según sus datos y las reglas guardadas.'
+                : 'Solo si el dinero se movió entre tus cuentas. Quedará fuera de ingresos y gastos aunque falte la otra parte.'}
+            </p>
+            <button
+              type="button"
+              className="confirm"
+              disabled={saving}
+              onClick={() =>
+                persist({ action: 'ownership', month, entry: r.ref, own: !r.manualTransfer })
+              }
+            >
+              {r.manualTransfer ? 'Retirar marca' : 'Confirmar cuenta propia'}
+            </button>
+          </details>
+        )}
         {r.editable && (
           <details>
             <summary>Editar categoría</summary>
