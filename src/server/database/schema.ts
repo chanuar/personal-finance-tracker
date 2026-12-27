@@ -209,7 +209,7 @@ export const transactions = sqliteTable(
     ...postingFields(),
     categoryId: integer('category_id').references(() => categories.id),
     kindOverride: text('kind_override', {
-      enum: ['expense', 'income', 'investment', 'financing', 'refund', 'interest'],
+      enum: ['expense', 'income', 'investment', 'financing', 'refund', 'interest', 'transfer'],
     }),
     categoryOrigin: text('category_origin', { enum: ['manual', 'rule'] }),
     categoryCleared: integer('category_cleared', { mode: 'boolean' }).notNull().default(false),

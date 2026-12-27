@@ -160,6 +160,14 @@ export function monthlyEntries(
         topUp,
         exchange,
         ownTransfer,
+        manualTransfer: row.kindOverride === 'transfer',
+        canMarkTransfer:
+          !row.kindOverride &&
+          !allocated &&
+          !bizum &&
+          !possibleBizum &&
+          (kind === 'expense' || kind === 'income') &&
+          !!amountMinor,
         bank: row.bank,
         date: row.date,
         merchant,

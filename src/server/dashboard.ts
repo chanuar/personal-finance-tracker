@@ -257,6 +257,8 @@ export function dashboard(
         income,
         spend,
         editable: editable(entry),
+        manualTransfer: entry.manualTransfer,
+        canMarkTransfer: entry.canMarkTransfer,
         pending: spend > 0 && !category,
         categoryOrigin: entry.categoryOrigin,
         sameMerchant: count,
@@ -321,6 +323,30 @@ export function editSource(db: Database, edit: SourceEdit) {
     (tx) => {
       const entry = monthlyEntries(tx, edit.month).find((e) => reference(e) === edit.entry);
       return !!entry && assignSource(tx, edit.month, entry.currency, edit.source, entry.id);
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+export type OwnershipEdit = {
+  action: 'ownership';
+  month: string;
+  entry: string;
+  own: boolean;
+};
+
+export function editOwnership(db: Database, edit: OwnershipEdit) {
+  return db.transaction(
+    (tx) => {
+      const row = monthlyEntries(tx, edit.month).find((e) => reference(e) === edit.entry);
+      if (!row || (edit.own ? !row.canMarkTransfer : !row.manualTransfer)) return false;
+      if (monthLinks(tx, edit.month, row.currency).some((link) => link.source === row.id))
+        return false;
+      tx.update(transactions)
+        .set({ kindOverride: edit.own ? 'transfer' : null })
+        .where(eq(transactions.id, row.id))
+        .run();
+      return true;
     },
     { behavior: 'immediate' },
   );

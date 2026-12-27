@@ -96,7 +96,7 @@ export function classify(
     /\bBIZUM\b/.test(normalize(row.bankDescription ?? null));
   const kind = row.kindOverride ?? inferKind(debit, text, bizum);
   const allowed = debit ? ['expense', 'financing'] : ['income', 'refund', 'interest'];
-  if (kind !== 'investment' && !allowed.includes(kind))
+  if (kind !== 'investment' && kind !== 'transfer' && !allowed.includes(kind))
     throw new RangeError('Invalid transaction kind');
 
   let merchant = '';

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
-import { dashboard, evolution } from './dashboard';
+import { dashboard, editOwnership, evolution } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries } from './monthly-summary';
@@ -87,6 +87,31 @@ test('respects manual decisions and account currency even without a second histo
   ]);
   db.update(accounts).set({ currency: 'USD' }).where(eq(accounts.id, 1)).run();
   expect(monthlyEntries(db, null).some((e) => e.kind === 'transfer')).toBe(false);
+});
+
+test('remembers a one-sided transfer and allows undo without changing the source', () => {
+  statement([-475, 'Transferencia · Example'], [350, 'Bizum'], [200, 'Transferencia · Other']);
+  const report = () => dashboard(db, '2026-12')!;
+  const before = report();
+  const edit = {
+    action: 'ownership' as const,
+    month: before.month,
+    entry: before.rows[2]!.ref,
+    own: true,
+  };
+  expect(editOwnership(db, { ...edit, entry: before.rows[1]!.ref })).toBe(false);
+  expect(editOwnership(db, edit)).toBe(true);
+  expect(editOwnership(db, edit)).toBe(false);
+  const updated = report();
+  expect(updated.rows[2]).toMatchObject({
+    kind: 'transfer',
+    manualTransfer: true,
+    amount: -475,
+    links: [],
+  });
+  expect(updated.totals).toMatchObject({ incomeMinor: 550, expensesMinor: 0, cashFlowMinor: 550 });
+  expect(editOwnership(db, { ...edit, entry: updated.rows[2]!.ref, own: false })).toBe(true);
+  expect(report()).toEqual(before);
 });
 
 test('rejects self references, multiple accounts, third parties, free text and Bizum', () => {
