@@ -19,6 +19,7 @@ import {
   transactionLinks,
   transactionLinkNotes,
 } from './database/schema';
+import { assignSource, pendingSources } from './source-review';
 import { accountBalances } from './account-balances';
 import { monthlyEntries, summarize } from './monthly-summary';
 import { linkTransactions, reviewTransfers, unlinkTransactions } from './transaction-links';
@@ -254,6 +255,13 @@ export function dashboard(
         })),
       };
     });
+    const pending = includeBalances
+      ? pendingSources(tx, month, currency).map(({ ref, statement, targets }) => ({
+          ref,
+          statement,
+          indices: targets.map((target) => positions.get(target)!),
+        }))
+      : undefined;
     const connections = bankNames.flatMap((bank) => {
       const connection = latest(tx, bank);
       if (!connection) return [];
@@ -276,12 +284,24 @@ export function dashboard(
       options: categoryOptions(tx),
       connections,
       holdings,
+      pending,
       bookedMonths: holdings ? bookedMonths : undefined,
     };
   });
 }
 
 export type Report = NonNullable<ReturnType<typeof dashboard>>;
+
+export type SourceEdit = { action: 'match'; month: string; source: string; entry: string };
+export function editSource(db: Database, edit: SourceEdit) {
+  return db.transaction(
+    (tx) => {
+      const entry = monthlyEntries(tx, edit.month).find((e) => reference(e) === edit.entry);
+      return !!entry && assignSource(tx, edit.month, entry.currency, edit.source, entry.id);
+    },
+    { behavior: 'immediate' },
+  );
+}
 
 export type BizumEdit = {
   action: 'bizum';

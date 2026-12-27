@@ -23,7 +23,11 @@ export function reconcile(tx: Tx, accountId: number, rows: Posting[], fromBank: 
     const key = group(source);
     if (!counts.has(key)) continue;
     const sources = groups.get(key) ?? new Map();
-    sources.set((source.connectionId === null ? 'pdf/' : 'bank/') + source.sourceKey, source);
+    sources.set(
+      (source.connectionId === null ? 'pdf/' : 'bank/') +
+        (source.transactionId ?? source.sourceKey),
+      source,
+    );
     groups.set(key, sources);
   }
   const added = new Map<string, number>();

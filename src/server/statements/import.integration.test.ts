@@ -11,7 +11,7 @@ import {
   transactions,
   transactionSources,
 } from '../database/schema';
-import { dashboard, editLink } from '../dashboard';
+import { dashboard, editLink, editSource } from '../dashboard';
 import { reconcile } from '../database/reconcile';
 import { importStatement } from './import';
 import { StatementError } from './trade-republic';
@@ -152,6 +152,33 @@ test('links a unique bank entry and leaves repeated purchases for review across 
   expect(entries).toHaveLength(4);
   expect(entries[0]?.description).toBe('Deposit');
   expect(entries[1]?.description).toBeNull();
+  const review = () => dashboard(db, first.start.slice(0, 7), 'EUR', true)!;
+  const { pending, rows, totals } = review();
+  expect(pending).toHaveLength(2);
+  expect(pending![0]!.indices).toHaveLength(2);
+  const edit = {
+    action: 'match' as const,
+    source: pending![0]!.ref,
+    month: '2026-03',
+    entry: rows[pending![0]!.indices[0]!]!.ref,
+  };
+  expect(editSource(db, { ...edit, entry: rows[0]!.ref })).toBe(false);
+  expect(editSource(db, edit)).toBe(true);
+  expect(editSource(db, edit)).toBe(false);
+  expect(review().pending).toHaveLength(1);
+  expect(review().pending![0]!.indices).toHaveLength(1);
+  expect(review().totals).toMatchObject({
+    expensesMinor: totals.expensesMinor,
+    cashFlowMinor: totals.cashFlowMinor,
+    spendingByCategory: expect.arrayContaining([{ amountMinor: 600, category: 'Restauración' }]),
+  });
+  expect(
+    db
+      .select()
+      .from(transactionSources)
+      .all()
+      .filter((s) => !s.transactionId),
+  ).toHaveLength(2);
 });
 
 test.each([true, false])(
