@@ -107,18 +107,32 @@ function priorPostings(entries: Posting[], prior: Source[]) {
     matches.set(entry, source);
     known.delete(entry.sourceKey);
   }
-  const available = Map.groupBy(known.values(), group);
+  const covered = new Set(Array.from(matches.values(), (source) => source?.transactionId));
+  const referenced = new Set<number>();
+  const positional = new Set<number>();
+  for (const source of prior) {
+    if (source.transactionId)
+      (anonymous(source) ? positional : referenced).add(source.transactionId);
+  }
+  const canGainReference = (s: Source) =>
+    anonymous(s) && (!s.transactionId || !referenced.has(s.transactionId));
+  const available = Map.groupBy(
+    [...known.values()].filter((source) => {
+      const id = source.transactionId;
+      return !id || (!covered.has(id) && (anonymous(source) || !positional.has(id)));
+    }),
+    group,
+  );
   for (const [key, rows] of Map.groupBy(
     entries.filter((e) => !matches.has(e)),
     group,
   )) {
-    const sources = available.get(key);
-    if (!sources) continue;
+    const sources = available.get(key) ?? [];
     const unused = new Set(sources);
     for (const entry of rows) {
       if (!entry.description && !entry.counterparty) continue;
       const candidates = sources.filter(
-        (s) => (anonymous(entry) || anonymous(s)) && sameDetails(entry, s),
+        (s) => (anonymous(entry) || canGainReference(s)) && sameDetails(entry, s),
       );
       if (candidates.length === 1 && rows.filter((r) => sameDetails(entry, r)).length === 1) {
         matches.set(entry, candidates[0]!);
@@ -143,7 +157,10 @@ function priorPostings(entries: Posting[], prior: Source[]) {
     }
     const hasReference = [...unused].some((s) => !anonymous(s));
     for (const entry of rows) {
-      if (!matches.has(entry) && (anonymous(entry) ? hasReference : positions.length > 0))
+      if (
+        !matches.has(entry) &&
+        (anonymous(entry) ? hasReference : positions.some(canGainReference))
+      )
         matches.set(entry, null);
     }
   }

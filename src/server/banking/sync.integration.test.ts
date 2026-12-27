@@ -7,7 +7,7 @@ import { balances, banks, connections, transactions, transactionSources } from '
 import { importStatement } from '../statements/import';
 import { monthlyEntries } from '../monthly-summary';
 import { accountBalances } from '../account-balances';
-import { dashboard, editBizum, editCategories } from '../dashboard';
+import { dashboard, editBizum, editCategories, editSource } from '../dashboard';
 import {
   active,
   begin,
@@ -216,6 +216,34 @@ test.each([true, false])(
     ]);
   },
 );
+
+test('counts a reviewed bank alias once when an additional purchase arrives', async () => {
+  const referenced = { ...purchase, entry_reference: 'stable' };
+  await resync([purchase]);
+  await resync([referenced]);
+  const { pending, rows } = dashboard(db, '2026-03', 'EUR', true)!;
+  expect(
+    editSource(db, {
+      action: 'match',
+      month: '2026-03',
+      source: pending![0]!.ref,
+      entry: rows[0]!.ref,
+    }),
+  ).toBe(true);
+  expect((await resync([purchase])).totals.expensesMinor).toBe(300);
+  for (const batch of [
+    [referenced, purchase],
+    [purchase, referenced],
+  ])
+    expect((await resync(batch)).totals.expensesMinor).toBe(600);
+  expect(
+    db
+      .select()
+      .from(transactionSources)
+      .all()
+      .map((s) => s.transactionId),
+  ).toEqual([1, 1, 2]);
+});
 
 test('does not assign a later reference to either of two indistinguishable prior purchases', async () => {
   const coffee = { ...purchase, note: 'Coffee' };
