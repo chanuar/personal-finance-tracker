@@ -171,6 +171,28 @@ test('upgrades a generic payment code to explicit Bizum evidence and retains it'
   expect((await resync([credit])).rows[0]?.bizum).toBe(true);
 });
 
+test.each([{ note: 'Bizum recibido' }, { bank_transaction_code: { description: 'Bizum' } }])(
+  'uses Bizum evidence from a reviewed bank alias (%j)',
+  async (evidence) => {
+    const credit = {
+      ...purchase,
+      credit_debit_indicator: 'CRDT',
+      note: 'Payment',
+      bank_transaction_code: { code: 'PMNT', sub_code: 'TEST' },
+    };
+    await resync([credit]);
+    await resync([
+      { ...credit, entry_reference: 'later', debtor: { name: 'Example Sender' }, ...evidence },
+    ]);
+    const { pending, rows, month } = dashboard(db, undefined, 'EUR', true)!;
+    expect(rows[0]?.bizum).toBe(false);
+    expect(
+      editSource(db, { action: 'match', source: pending![0]!.ref, entry: rows[0]!.ref, month }),
+    ).toBe(true);
+    expect(dashboard(db)!.rows).toMatchObject([{ bizum: true, person: 'Example Sender' }]);
+  },
+);
+
 test('preserves mixed purchases across reordering and legacy position keys', async () => {
   const referenced = { ...purchase, entry_reference: 'stable' };
   await resync([referenced, purchase]);

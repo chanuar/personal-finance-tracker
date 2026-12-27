@@ -23,11 +23,11 @@ export const postingsWithDetails = sql`(
     where transaction_id = t.id and statement_id is not null
     order by id limit 1), t.description) as details,
     (select bank_code from ${transactionSources} where transaction_id=t.id and bank_code is not null
-      order by id limit 1) as bank_code,
-    (select description from ${transactionSources} where transaction_id=t.id and connection_id is not null
-      order by id limit 1) as bank_details,
+      order by bank_code='bizum' desc, id limit 1) as bank_code,
+    (select group_concat(description, ' ') from ${transactionSources}
+      where transaction_id=t.id and connection_id is not null) as bank_details,
     coalesce(t.counterparty, (select counterparty from ${transactionSources} where transaction_id=t.id
-      and connection_id is not null order by id limit 1)) as party
+      and connection_id is not null and counterparty is not null order by id limit 1)) as party
   from ${transactions} t
 )`;
 
