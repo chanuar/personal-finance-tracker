@@ -218,6 +218,28 @@ test('rejects invalid months and totals that lose precision', () => {
   expect(() => monthlySummary(db, '2026-12')).toThrow(RangeError);
 });
 
+test('keeps financing separate from the spending category in both reports', () => {
+  db.insert(transactions)
+    .values({ ...entry, amountMinor: -800, description: 'Cuota préstamo' })
+    .run();
+
+  function check(category: string, pending: boolean) {
+    const report = dashboard(db, '2026-12')!;
+    expect(report.rows[0]).toMatchObject({
+      name: 'Financiación',
+      kind: 'financing',
+      category,
+      pending,
+    });
+    expect(report.totals).toMatchObject({ financingMinor: 800, expensesMinor: 800 });
+    expect(evolution(db, 'EUR')[0]?.spendingByCategory).toEqual([{ category, amountMinor: 800 }]);
+  }
+
+  check('Sin categoría', true);
+  expect(categorize(1, 'Vivienda')).toBe(true);
+  check('Vivienda', false);
+});
+
 test('counts financing with spending, interest with income and investment trades only in cash flow', () => {
   db.insert(transactions)
     .values([

@@ -65,7 +65,8 @@ function categoryName(entry: Entry) {
   if (entry.category) return entry.category;
   if (entry.bizum && entry.amountMinor > 0 && entry.allocated === entry.amountMinor)
     return 'Reembolso';
-  if (entry.kind === 'expense' || entry.categoryOrigin === 'manual') return 'Sin categoría';
+  if (entry.kind === 'expense' || entry.kind === 'financing' || entry.categoryOrigin === 'manual')
+    return 'Sin categoría';
   return entry.bizum && entry.kind === 'income' ? 'Bizum' : labels[entry.kind];
 }
 
@@ -88,7 +89,7 @@ export type EvolutionMonth = ReturnType<typeof evolution>[number];
 function title(entry: Entry) {
   if (entry.exchange) return 'Cambio de divisas';
   if (entry.topUp) return 'Recarga de Revolut';
-  if (entry.kind === 'transfer') return labels.transfer;
+  if (entry.kind === 'transfer' || entry.kind === 'financing') return labels[entry.kind];
   if (entry.bizum) return entry.amountMinor > 0 ? 'Bizum recibido' : 'Bizum enviado';
   if (entry.possibleBizum) return 'Posible Bizum';
   const merchant = entry.merchant
