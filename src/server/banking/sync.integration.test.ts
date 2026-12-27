@@ -171,6 +171,68 @@ test('upgrades a generic payment code to explicit Bizum evidence and retains it'
   expect((await resync([credit])).rows[0]?.bizum).toBe(true);
 });
 
+test('preserves mixed purchases across reordering and legacy position keys', async () => {
+  const referenced = { ...purchase, entry_reference: 'stable' };
+  await resync([referenced, purchase]);
+  expect((await resync([purchase, referenced])).totals.expensesMinor).toBe(600);
+  db.update(transactionSources)
+    .set({ sourceKey: 'row/2026-03-01/-300/2' })
+    .where(eq(transactionSources.id, 2))
+    .run();
+  expect((await resync([purchase, referenced])).totals.expensesMinor).toBe(600);
+  expect((await resync([purchase, referenced, purchase])).totals.expensesMinor).toBe(900);
+  expect((await resync([referenced, purchase, purchase])).rows).toHaveLength(3);
+  expect(db.select().from(transactionSources).all()).toHaveLength(3);
+});
+
+test('accepts a later reference with matching details and keeps edits if it disappears', async () => {
+  const original = { ...purchase, note: 'Coffee' };
+  const referenced = { ...original, entry_reference: 'new' };
+  await resync([original]);
+  db.update(transactions).set({ note: 'Personal note' }).run();
+  for (const row of [referenced, original, referenced])
+    expect((await resync([row])).rows).toMatchObject([{ amount: -300, note: 'Personal note' }]);
+  expect(db.select().from(transactionSources).all()).toMatchObject([
+    { sourceKey: 'ref/' + digest('new') },
+  ]);
+  expect(
+    (await resync([referenced, { ...referenced, entry_reference: 'another' }])).totals
+      .expensesMinor,
+  ).toBe(600);
+});
+
+test.each([true, false])(
+  'keeps ambiguous changes for review when a reference appears or disappears (%s)',
+  async (appears) => {
+    const referenced = { ...purchase, entry_reference: 'new' };
+    const first = appears ? purchase : referenced;
+    const second = appears ? referenced : purchase;
+    await resync([first]);
+    for (const row of [second, first, second])
+      expect((await resync([row])).totals.expensesMinor).toBe(300);
+    expect(db.select().from(transactionSources).all()).toMatchObject([
+      { transactionId: 1 },
+      { transactionId: null },
+    ]);
+  },
+);
+
+test('does not assign a later reference to either of two indistinguishable prior purchases', async () => {
+  const coffee = { ...purchase, note: 'Coffee' };
+  await resync([coffee, coffee]);
+  const referenced = { ...coffee, entry_reference: 'new' };
+  for (const rows of [
+    [referenced, coffee],
+    [coffee, referenced],
+  ])
+    expect((await resync(rows)).totals.expensesMinor).toBe(600);
+  expect(db.select().from(transactionSources).all()).toMatchObject([
+    { transactionId: 1 },
+    { transactionId: 2 },
+    { transactionId: null },
+  ]);
+});
+
 test('keeps duplicate card purchases distinct across tabs, statements and repeated downloads', async () => {
   const coffee = {
     bookingDate: purchase.booking_date,

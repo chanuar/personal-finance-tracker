@@ -71,7 +71,7 @@ export function postings(rows: Record<string, unknown>[], currency: string) {
     const reference = text(row.entry_reference);
     const group = bookingDate + '/' + amountMinor;
     const ordinal = (counts.get(group) ?? 0) + 1;
-    counts.set(group, ordinal);
+    if (!reference) counts.set(group, ordinal);
     const sourceKey = reference ? 'ref/' + digest(reference) : 'row/' + group + '/' + ordinal;
     return {
       currency,
@@ -85,6 +85,69 @@ export function postings(rows: Record<string, unknown>[], currency: string) {
       sourceKey,
     };
   });
+}
+
+type Posting = ReturnType<typeof postings>[number];
+type Source = typeof transactionSources.$inferSelect;
+
+function priorPostings(entries: Posting[], prior: Source[]) {
+  const known = new Map(prior.map((s) => [s.sourceKey, s]));
+  const matches = new Map<Posting, Source | null>();
+  const anonymous = (row: Posting | Source) => row.sourceKey.startsWith('row/');
+  const group = (row: Posting | Source) => row.bookingDate + '/' + row.amountMinor;
+  const sameDetails = (a: Posting, b: Posting | Source) =>
+    a.description === b.description &&
+    a.counterparty === b.counterparty &&
+    a.operationDate === b.operationDate;
+  for (const entry of entries) {
+    if (anonymous(entry)) continue;
+    const source = known.get(entry.sourceKey);
+    if (!source) continue;
+    requireValid(group(entry) === group(source));
+    matches.set(entry, source);
+    known.delete(entry.sourceKey);
+  }
+  const available = Map.groupBy(known.values(), group);
+  for (const [key, rows] of Map.groupBy(
+    entries.filter((e) => !matches.has(e)),
+    group,
+  )) {
+    const sources = available.get(key);
+    if (!sources) continue;
+    const unused = new Set(sources);
+    for (const entry of rows) {
+      if (!entry.description && !entry.counterparty) continue;
+      const candidates = sources.filter(
+        (s) => (anonymous(entry) || anonymous(s)) && sameDetails(entry, s),
+      );
+      if (candidates.length === 1 && rows.filter((r) => sameDetails(entry, r)).length === 1) {
+        matches.set(entry, candidates[0]!);
+        unused.delete(candidates[0]!);
+      }
+    }
+    // Older imports numbered every posting, including those with a bank reference.
+    const positions = [...unused].filter(anonymous).sort((a, b) => a.id - b.id);
+    let ordinal = 0;
+    for (const entry of rows) {
+      if (!anonymous(entry) || matches.has(entry)) continue;
+      const source = positions.shift();
+      if (source) {
+        matches.set(entry, source);
+        unused.delete(source);
+      } else {
+        do {
+          ordinal++;
+          entry.sourceKey = 'row/' + key + '/' + ordinal;
+        } while (known.has(entry.sourceKey));
+      }
+    }
+    const hasReference = [...unused].some((s) => !anonymous(s));
+    for (const entry of rows) {
+      if (!matches.has(entry) && (anonymous(entry) ? hasReference : positions.length > 0))
+        matches.set(entry, null);
+    }
+  }
+  return matches;
 }
 
 async function download(
@@ -213,26 +276,23 @@ export async function sync(db: Database, client: BankingClient, bank: string, ol
             ),
           )
           .all();
-        const known = new Map(prior.map((row) => [row.sourceKey, row]));
+        const matches = priorPostings(entries, prior);
         const link = reconcile(tx, accountId, entries, true);
-        for (const { sourceKey, bankCode, ...row } of entries) {
-          const previous = known.get(sourceKey);
+        for (const posting of entries) {
+          const { sourceKey, bankCode, ...row } = posting;
+          const previous = matches.get(posting);
           if (previous) {
-            requireValid(
-              previous.bookingDate === row.bookingDate && previous.amountMinor === row.amountMinor,
-            );
-            if (
-              bankCode &&
-              (!previous.bankCode || (bankCode === 'bizum' && previous.bankCode !== 'bizum'))
-            )
+            const key = sourceKey.startsWith('ref/') ? sourceKey : previous.sourceKey;
+            const code = bankCode === 'bizum' ? bankCode : (previous.bankCode ?? bankCode);
+            if (key !== previous.sourceKey || code !== previous.bankCode)
               tx.update(transactionSources)
-                .set({ bankCode })
+                .set({ sourceKey: key, bankCode: code })
                 .where(eq(transactionSources.id, previous.id))
                 .run();
             continue;
           }
           const entry = { ...row, accountId };
-          const { id: transactionId } = link(entry);
+          const transactionId = previous === null ? null : link(entry).id;
           tx.insert(transactionSources)
             .values({ ...entry, transactionId, connectionId: id, sourceKey, bankCode })
             .run();
