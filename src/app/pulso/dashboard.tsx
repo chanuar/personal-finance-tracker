@@ -66,7 +66,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
   const previousPage = useRef(page);
-  const { editor, notice, batch } = useLinkEditor(refresh, hidden, trail.at(-1));
+  const { editor, notice, batch, review } = useLinkEditor(refresh, hidden, trail.at(-1));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -431,6 +431,7 @@ export default function Dashboard({ sync }: { sync: boolean }) {
                 v={v}
                 hidden={hidden}
                 detail={page === 'Detalle'}
+                review={review}
                 selected={bank}
                 inspect={inspect}
                 browse={(name) => browse({ bank: name })}

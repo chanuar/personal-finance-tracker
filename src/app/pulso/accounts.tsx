@@ -1,3 +1,4 @@
+import type { LinkEdit, SourceEdit } from '../../server/dashboard';
 import { useState } from 'react';
 import { bankColor, date, gross, type View } from './report';
 import { calendar, monthIndex } from './evolution-data';
@@ -8,6 +9,7 @@ import './accounts.css';
 
 type Props = {
   v: View;
+  review?: { saving: boolean; error: string; persist: (edit: SourceEdit | LinkEdit) => void };
   hidden: boolean;
   detail: boolean;
   selected: string;
@@ -247,7 +249,106 @@ function Transfers({ v }: { v: View }) {
   );
 }
 
-function Overview({ data, v, browse, inspect, hidden }: { data: Account[] } & Props) {
+function Review({ v, review }: Pick<Props, 'v' | 'review'>) {
+  const { pairs = [], pending = [] } = v;
+  if (!review || (!pairs.length && !pending.length)) return null;
+  const { saving, error, persist } = review;
+  return (
+    <section className="link-editor review">
+      <h2>Por revisar · {pending.length + pairs.length}</h2>
+      <p>
+        Comprueba las coincidencias de {v.monthName} en tu banco. Si tienes dudas, déjalas
+        pendientes.
+      </p>
+      {pending.map(({ ref, statement, indices }, i) => {
+        const row = v.rows[indices[0]!]!;
+        return (
+          <details key={ref}>
+            <summary>
+              {statement ? 'Extracto' : 'Banco'} {i + 1} · {row.bank} · {date(row.date)} ·{' '}
+              {v.format(row.amount, true)}
+            </summary>
+            <p>
+              Vincula el registro a un movimiento ya contabilizado. Su clasificación automática
+              puede cambiar.
+            </p>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const entry = String(new FormData(event.currentTarget).get('entry'));
+                persist({ action: 'match', month: v.month, source: ref, entry });
+              }}
+            >
+              <label>
+                Movimiento correspondiente
+                <select defaultValue="" required name="entry">
+                  <option value="" disabled>
+                    Elige un movimiento
+                  </option>
+                  {indices.map((index) => {
+                    const r = v.rows[index]!;
+                    return (
+                      <option key={r.ref} value={r.ref}>
+                        {index + 1}. {r.note || r.name} · {r.category}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+              <button className="confirm" disabled={saving}>
+                Vincular registro
+              </button>
+            </form>
+          </details>
+        );
+      })}
+      {pairs.length > 0 && (
+        <details>
+          <summary>Posibles traspasos · {pairs.length}</summary>
+          <p>
+            Elige el cargo y el abono correspondientes. Ambos quedarán fuera de los ingresos y
+            gastos.
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const selected = new FormData(event.currentTarget).get('pair');
+              const pair = pairs.find((p) => p.debit.ref + p.credit.ref === selected);
+              if (pair)
+                persist({
+                  action: 'pair',
+                  month: pair.credit.date.slice(0, 7),
+                  purchaseMonth: pair.debit.date.slice(0, 7),
+                  credit: pair.credit.ref,
+                  debit: pair.debit.ref,
+                  amount: pair.amount,
+                });
+            }}
+          >
+            {pairs.map(({ debit, credit, amount }, i) => (
+              <label className="check" key={debit.ref + credit.ref}>
+                <input type="radio" name="pair" value={debit.ref + credit.ref} required />
+                <span>
+                  {i + 1}. {v.format(amount)} · {debit.bank} ({date(debit.date)}) → {credit.bank} (
+                  {date(credit.date)})
+                  <small>
+                    {debit.name} → {credit.name}
+                  </small>
+                </span>
+              </label>
+            ))}
+            <button className="confirm" disabled={saving}>
+              Confirmar pareja
+            </button>
+          </form>
+        </details>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function Overview({ data, v, browse, inspect, hidden, review }: { data: Account[] } & Props) {
   const [activity, toggle] = useState(false);
   const t = v.totals;
   return (
@@ -348,6 +449,7 @@ function Overview({ data, v, browse, inspect, hidden }: { data: Account[] } & Pr
       <small className="accountNote">
         Cada banco incluye sus traspasos. El flujo conjunto los excluye.
       </small>
+      {!hidden && <Review v={v} review={review} />}
       <div className="accountPair">
         <Transfers v={v} />
         <Coverage {...{ v, data, inspect }} />

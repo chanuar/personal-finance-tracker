@@ -416,7 +416,19 @@ test('suggests cross-month top-ups, flags repeated amounts and excludes only con
   ]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(7500);
   expect(dashboard(db, '2027-01')!.rows.every((r) => !r.transfer)).toBe(true);
-  linkTransactions(db, [{ debitId: 1, creditId: 2, amountMinor: 2500, kind: 'transfer' }]);
+  const options = dashboard(db, '2027-01', 'EUR', true)!.pairs!;
+  expect(options).toHaveLength(2);
+  const pair = options[0]!;
+  const selected = {
+    debit: pair.debit.ref,
+    credit: pair.credit.ref,
+    amount: pair.amount,
+    month: '2027-01',
+    purchaseMonth: '2026-12',
+  };
+  expect(editLink(db, { ...selected, action: 'transfer' })).toBe(false);
+  expect(editLink(db, { ...selected, action: 'pair' })).toBe(true);
+  expect(editLink(db, { ...selected, action: 'pair' })).toBe(false);
   expect(reviewTransfers(db).suggestions).toEqual([]);
   expect(monthlySummary(db, '2026-12')[0]?.expensesMinor).toBe(5000);
   expect(monthlySummary(db, '2027-01')[0]?.incomeMinor).toBe(5000);

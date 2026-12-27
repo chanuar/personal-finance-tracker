@@ -445,3 +445,28 @@
     width: 110px;
   }
 }
+
+.pulso .review {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  max-width: 100%;
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--hi);
+  }
+  small {
+    display: block;
+  }
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

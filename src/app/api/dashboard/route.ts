@@ -63,7 +63,7 @@ export async function PATCH(request: Request) {
     )
       return new Response(null, { status: 400 });
   } else if (
-    !['reimburse', 'unlink', 'transfer'].includes(body.action) ||
+    !['reimburse', 'unlink', 'transfer', 'pair'].includes(body.action) ||
     (body.note !== undefined && !validNote(body.note)) ||
     !validMonth(body.purchaseMonth) ||
     !validRef(body.credit) ||

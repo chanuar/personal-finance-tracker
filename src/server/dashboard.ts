@@ -177,12 +177,20 @@ export function dashboard(
       const other = related(target, date);
       return { ref: reference(other), name: title(other), bank: other.bank, date: other.date };
     }
+    function candidate(e: Entry) {
+      return { ref: reference(e), bank: e.bank, date: e.date, name: e.note || title(e) };
+    }
+    const pairs: {
+      debit: ReturnType<typeof candidate>;
+      credit: ReturnType<typeof candidate>;
+      amount: number;
+    }[] = [];
     const suggestions = new Map<
       number,
       { ref: string; bank: string; date: string; topUp: boolean }
     >();
     for (const { creditId, debitId, reason, ambiguous } of candidates) {
-      if (ambiguous) continue;
+      if (ambiguous && !includeBalances) continue;
       for (const [source, target] of [
         [creditId, debitId],
         [debitId, creditId],
@@ -194,6 +202,18 @@ export function dashboard(
         )!;
         const other = related(target, date);
         if (other.kind === 'transfer') continue;
+        if (ambiguous) {
+          if (source === creditId && positions.has(debitId)) continue;
+          const local = entries[index]!;
+          const debit = source === debitId ? local : other;
+          const credit = source === creditId ? local : other;
+          pairs.push({
+            debit: candidate(debit),
+            credit: candidate(credit),
+            amount: credit.amountMinor,
+          });
+          continue;
+        }
         suggestions.set(source, {
           ref: reference(other),
           bank: other.bank,
@@ -285,6 +305,7 @@ export function dashboard(
       connections,
       holdings,
       pending,
+      pairs: includeBalances ? pairs : undefined,
       bookedMonths: holdings ? bookedMonths : undefined,
     };
   });
@@ -434,7 +455,7 @@ export function editDescriptions(db: Database, edit: DescriptionEdit) {
 
 export type LinkEdit = {
   note?: string;
-  action: 'reimburse' | 'unlink' | 'transfer';
+  action: 'reimburse' | 'unlink' | 'transfer' | 'pair';
   month: string;
   credit: string;
   purchaseMonth: string;
@@ -444,7 +465,8 @@ export type LinkEdit = {
 
 export function editLink(db: Database, edit: LinkEdit) {
   return db.transaction((tx) => {
-    const review = edit.action === 'transfer' ? reviewTransfers(tx) : undefined;
+    const review =
+      edit.action === 'transfer' || edit.action === 'pair' ? reviewTransfers(tx) : undefined;
     const credits = monthlyEntries(tx, edit.month, review?.ownDebits);
     const debits =
       edit.month === edit.purchaseMonth
@@ -471,7 +493,10 @@ export function editLink(db: Database, edit: LinkEdit) {
         credit.kind === 'transfer' ||
         debit.kind === 'transfer' ||
         !review.suggestions.some(
-          (p) => !p.ambiguous && p.debitId === debitId && p.creditId === creditId,
+          (p) =>
+            p.ambiguous === (edit.action === 'pair') &&
+            p.debitId === debitId &&
+            p.creditId === creditId,
         )
       )
         return false;

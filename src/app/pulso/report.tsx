@@ -163,6 +163,8 @@ export function view(report: Report, hidden: boolean, open: (index: number) => v
     );
   return {
     ...report,
+    pairs: hidden ? undefined : report.pairs,
+    pending: hidden ? undefined : report.pending,
     colors,
     rows,
     period,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type {
   LinkEdit,
+  SourceEdit,
   Report,
   DescriptionEdit,
   CategoryEdit,
@@ -66,7 +67,7 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
     return () => clearTimeout(timer);
   }, [notice]);
 
-  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit | BizumEdit) {
+  async function persist(edit: LinkEdit | DescriptionEdit | CategoryEdit | BizumEdit | SourceEdit) {
     if (saving) return;
     save(true);
     setError('');
@@ -92,6 +93,8 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           describe: 'Descripción guardada',
           unlink: 'Vínculo eliminado',
           transfer: 'Traspaso confirmado',
+          pair: 'Traspaso confirmado',
+          match: 'Registro vinculado',
           reimburse: 'Reembolso vinculado',
         }[edit.action],
       );
@@ -420,5 +423,5 @@ export function useLinkEditor(refresh: () => void, hidden: boolean, active?: Det
           {error && <p role="alert">{error}</p>}
         </>
       );
-  return { editor, notice, batch };
+  return { editor, notice, batch, review: { persist, saving, error } };
 }
