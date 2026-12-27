@@ -240,6 +240,13 @@ export function detail(
         })}
         {r.kind === 'transfer' ? (
           <p className="hint">
+            {r.ownTransfer
+              ? r.ownTransfer.otherDate
+                ? `Coincidencia automática con ${r.ownTransfer.bank} del ${fullDate(r.ownTransfer.otherDate)}. `
+                : `El extracto identifica tu cuenta de ${r.ownTransfer.bank}. Falta el movimiento de esa cuenta. `
+              : r.manualTransfer && !r.links.length
+                ? 'Marcado como propio sin vincular la otra parte. '
+                : null}
             Este traspaso entre cuentas propias queda fuera del gasto, los ingresos y el flujo neto.
           </p>
         ) : r.kind === 'investment' ? (

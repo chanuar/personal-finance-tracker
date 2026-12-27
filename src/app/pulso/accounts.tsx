@@ -219,12 +219,15 @@ function Transfers({ v }: { v: View }) {
     (r) => r.transfer && (r.amount > 0 || !r.transfer.date.startsWith(v.month)),
   );
   const transfers = v.rows.filter(
-    (r) => r.kind === 'transfer' && (r.amount < 0 || r.links[0]?.index == null),
+    (r) =>
+      r.kind === 'transfer' &&
+      (r.amount < 0 ||
+        (r.links[0]?.index == null && !r.ownTransfer?.otherDate?.startsWith(v.month))),
   );
   function list(items: View['rows']) {
     return v.list(
       items.map((r) => {
-        const other = r.transfer?.bank ?? r.links[0]?.bank;
+        const other = r.transfer?.bank ?? r.links[0]?.bank ?? r.ownTransfer?.bank;
         return other
           ? {
               ...r,

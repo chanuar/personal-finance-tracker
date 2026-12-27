@@ -261,6 +261,7 @@ export function dashboard(
         income,
         spend,
         editable: editable(entry),
+        ownTransfer: entry.ownTransfer,
         manualTransfer: entry.manualTransfer,
         canMarkTransfer: entry.canMarkTransfer,
         pending: spend > 0 && !category,

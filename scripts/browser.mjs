@@ -195,6 +195,7 @@ try {
   await page.locator('dialog').waitFor({ state: 'detached' });
   await page.reload();
   await page.locator('button.row').filter({ hasText: 'Trade Republic' }).click();
+  await wait(/Marcado como propio sin vincular la otra parte/);
   await page.getByText('Quitar marca de traspaso', { exact: true }).click();
   await click('Retirar marca');
   await wait('Marca de traspaso retirada');

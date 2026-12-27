@@ -68,6 +68,7 @@ test('recognizes both directions before the other account history without changi
   const totals = { expensesMinor: 50, incomeMinor: 0, cashFlowMinor: -50, savingsMinor: -50 };
   expect(report.totals).toMatchObject(totals);
   expect(evolution(db, 'EUR')[0]).toMatchObject(totals);
+  expect(report.rows[1]!.ownTransfer).toEqual({ bank: 'Test' });
   expect(JSON.stringify(report)).not.toContain(iban);
   expect(JSON.stringify(report)).not.toContain(digest(iban));
   expect(db.select().from(transactionLinks).all()).toEqual([]);
