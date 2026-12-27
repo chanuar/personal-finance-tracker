@@ -166,6 +166,39 @@ test('suggests a later transfer for a marked debit but never a same-price purcha
   });
 });
 
+test('recognizes a unique opposite transfer across months and reopens ties for review', () => {
+  statement([-415, transfer]);
+  const incoming = {
+    ...booked,
+    amountMinor: 415,
+    description: 'Transferencia recibida',
+    bookingDate: '2027-01-03',
+  };
+  db.insert(transactions).values(incoming).run();
+  expect(monthlyEntries(db, null)).toMatchObject([
+    { kind: 'transfer', ownTransfer: { bank: 'Test', otherDate: '2027-01-03' } },
+    { kind: 'transfer', ownTransfer: { bank: 'Trade Republic', otherDate: '2026-12-31' } },
+  ]);
+  expect(
+    evolution(db, 'EUR').every((m) => !m.incomeMinor && !m.expensesMinor && !m.cashFlowMinor),
+  ).toBe(true);
+  expect(db.select().from(transactionLinks).all()).toHaveLength(0);
+  db.insert(transactions).values(incoming).run();
+  expect(dashboard(db, '2026-12', 'EUR', true)!.pairs).toHaveLength(2);
+  expect(monthlyEntries(db, null).some((e) => e.kind === 'transfer')).toBe(false);
+});
+
+test.each(['Coffee', 'Transferencia · ES' + '3'.repeat(22), 'Transferencia Bizum'])(
+  'never auto-pairs an unrelated or conflicting entry (%s)',
+  (description) => {
+    statement([500, transfer]);
+    db.insert(transactions)
+      .values({ ...booked, amountMinor: -500, description, bookingDate: '2027-01-02' })
+      .run();
+    expect(monthlyEntries(db, null).some((e) => e.kind === 'transfer')).toBe(false);
+  },
+);
+
 test('rejects self references, multiple accounts, third parties, free text and Bizum', () => {
   statement(
     [100, 'Transferencia · ' + other],

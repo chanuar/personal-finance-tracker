@@ -26,6 +26,8 @@ type Pair = {
   creditHash: string | null;
   debitBank: string;
   creditBank: string;
+  debitDate: string;
+  creditDate: string;
   sameDay: number;
   manual: number;
   marked: number;
@@ -51,8 +53,8 @@ function statementTransfers(db: Pick<Database, 'all'>) {
       (select min(t.booking_date) from ${transactions} t where t.account_id=a.id and t.status='booked') as first
     from ${accounts} a join ${banks} b on a.bank_id=b.id where a.iban_hash is not null
   `);
-  const result = new Map<number, { bank: string; paired: boolean }>();
-  if (!owned.length) return result;
+  const ownTransfers = new Map<number, { bank: string; otherDate?: string }>();
+  const verified = new Set<number>();
   const rows = db.all<{
     id: number;
     account: number;
@@ -73,10 +75,11 @@ function statementTransfers(db: Pick<Database, 'all'>) {
     const matches = owned.filter((a) => a.currency === row.currency && a.hash === hashes[0]);
     const account = matches[0];
     if (!account || matches.length !== 1 || account.id === row.account) continue;
+    verified.add(row.id);
     if (!account.first || row.until < account.first)
-      result.set(row.id, { bank: account.bank, paired: false });
+      ownTransfers.set(row.id, { bank: account.bank });
   }
-  return result;
+  return { ownTransfers, verified };
 }
 
 function transferText(text: string | null) {
@@ -160,6 +163,7 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
       d.bank_details as debitBankText, c.bank_details as creditBankText,
       a.iban_hash as debitHash, b.iban_hash as creditHash, bank.name as creditBank,
       source.name as debitBank, d.booking_date = c.booking_date as sameDay,
+      d.booking_date as debitDate, c.booking_date as creditDate,
       (d.kind_override is 'transfer' or c.kind_override is 'transfer') as marked,
       (c.kind_override is not null or d.kind_override is not null
         or c.category_origin is 'manual' or d.category_origin is 'manual'
@@ -176,6 +180,7 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
       and not exists (select 1 from ${transactionLinks} where debit_id = d.id or credit_id = c.id)
     order by d.id,c.id
   `);
+  const { ownTransfers, verified } = statementTransfers(db);
   const cards: Pair[] = [];
   const counts = new Map<number, number>();
   const suggestions = pairs.flatMap((pair) => {
@@ -193,17 +198,28 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
       cards.push(pair);
     const { debitId, creditId } = pair;
     for (const id of [debitId, creditId]) counts.set(id, (counts.get(id) ?? 0) + 1);
-    return [{ debitId, creditId, reason }];
+    return [{ pair, reason }];
   });
-  const pending = suggestions.map((pair) => ({
-    ...pair,
-    ambiguous: counts.get(pair.debitId)! > 1 || counts.get(pair.creditId)! > 1,
-  }));
-  return {
-    ownDebits: cardDebits(cards),
-    suggestions: pending,
-    ownTransfers: statementTransfers(db),
-  };
+  const pending = suggestions.flatMap(({ pair, reason }) => {
+    const { debitId, creditId } = pair;
+    const ambiguous = counts.get(debitId)! > 1 || counts.get(creditId)! > 1;
+    if (
+      reason === 'iban' &&
+      !ambiguous &&
+      !pair.manual &&
+      (verified.has(debitId) || verified.has(creditId)) &&
+      transferText(pair.debitText) &&
+      transferText(pair.creditText) &&
+      accountHashes(pair.debitText).every((h) => h === pair.creditHash) &&
+      accountHashes(pair.creditText).every((h) => h === pair.debitHash)
+    ) {
+      ownTransfers.set(debitId, { bank: pair.creditBank, otherDate: pair.creditDate });
+      ownTransfers.set(creditId, { bank: pair.debitBank, otherDate: pair.debitDate });
+      return [];
+    }
+    return [{ debitId, creditId, reason, ambiguous }];
+  });
+  return { ownDebits: cardDebits(cards), suggestions: pending, ownTransfers };
 }
 
 function validId(id: number) {
