@@ -3,6 +3,7 @@ import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import { digest, type Database } from './banking/consent';
 import { classify, normalize, postingsWithDetails } from './classification';
+import { addMonths } from './recurrence';
 import { accounts, banks, subscriptions, transactionLinks, transactions } from './database/schema';
 
 type Saved = typeof subscriptions.$inferSelect;
@@ -14,12 +15,6 @@ export type Change =
 const intervals = [1, 3, 6, 12];
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
-
-function addMonths(date: string, count: number) {
-  const last = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) + count, 0));
-  last.setUTCDate(Math.min(last.getUTCDate(), Number(date.slice(8))));
-  return iso(last);
-}
 
 export function nextCharge({ anchor, months }: Pick<Plan, 'anchor' | 'months'>, today: string) {
   const offset = Math.max(0, Math.ceil((monthIndex(today) - monthIndex(anchor)) / months)) * months;
