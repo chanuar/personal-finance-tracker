@@ -77,7 +77,7 @@ function exchanges(rows: Entry[]) {
 export function monthlyEntries(
   db: Pick<Database, 'transaction'>,
   month: string | null,
-  ownDebits?: Set<number>,
+  review?: ReturnType<typeof reviewTransfers>,
 ) {
   if (month !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
     throw new RangeError('Invalid month');
@@ -120,11 +120,7 @@ export function monthlyEntries(
       order by t.currency, t.booking_date, t.id
     `);
     const converted = exchanges(rows);
-    const funded =
-      ownDebits ??
-      (process.env.REVOLUT_OWN_TOPUPS === 'true'
-        ? reviewTransfers(tx).ownDebits
-        : new Set<number>());
+    const { ownDebits, ownTransfers } = review ?? reviewTransfers(tx);
     return rows.map((row) => {
       const { id, currency, amountMinor, allocated } = row;
       const { kind: inferred, bizum, merchant, suggestion } = classify(row);
@@ -134,9 +130,12 @@ export function monthlyEntries(
         !row.kindOverride &&
         !allocated &&
         !bizum &&
-        (funded.has(id) || (amountMinor > 0 && isOwnTopUp(row.bank, row.description)));
+        (ownDebits.has(id) || (amountMinor > 0 && isOwnTopUp(row.bank, row.description)));
       const exchange = converted.has(id);
-      const kind = row.transfer || topUp || exchange ? ('transfer' as const) : inferred;
+      const ownTransfer =
+        !manual && !row.kindOverride && !allocated && !bizum ? ownTransfers.get(id) : undefined;
+      const kind =
+        row.transfer || topUp || exchange || ownTransfer ? ('transfer' as const) : inferred;
       const possibleBizum = kind === 'income' && !bizum && !!row.possibleBizum;
       const flow = kind === 'transfer' ? 0 : amountMinor;
       const remaining = flow < 0 ? flow + allocated : flow - allocated;
@@ -160,6 +159,7 @@ export function monthlyEntries(
         kind,
         topUp,
         exchange,
+        ownTransfer,
         bank: row.bank,
         date: row.date,
         merchant,

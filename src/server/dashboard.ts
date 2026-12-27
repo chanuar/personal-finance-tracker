@@ -159,8 +159,9 @@ export function dashboard(
       : bookedMonths;
     const month = requestedMonth ?? months[0];
     if (!month || !months.includes(month)) return null;
-    const { ownDebits, suggestions: candidates } = reviewTransfers(tx);
-    const entries = monthlyEntries(tx, month, ownDebits)
+    const review = reviewTransfers(tx);
+    const candidates = review.suggestions;
+    const entries = monthlyEntries(tx, month, review)
       .filter((e) => e.currency === currency)
       .reverse();
     const [totals] = summarize(entries, holdings ? currency : undefined);
@@ -170,7 +171,7 @@ export function dashboard(
     const history = new Map([[month, entries]]);
     function related(target: number, date: string) {
       const period = date.slice(0, 7);
-      if (!history.has(period)) history.set(period, monthlyEntries(tx, period, ownDebits));
+      if (!history.has(period)) history.set(period, monthlyEntries(tx, period, review));
       return history.get(period)!.find((e) => e.id === target)!;
     }
     function purchase(target: number, date: string) {
@@ -468,11 +469,9 @@ export function editLink(db: Database, edit: LinkEdit) {
   return db.transaction((tx) => {
     const review =
       edit.action === 'transfer' || edit.action === 'pair' ? reviewTransfers(tx) : undefined;
-    const credits = monthlyEntries(tx, edit.month, review?.ownDebits);
+    const credits = monthlyEntries(tx, edit.month, review);
     const debits =
-      edit.month === edit.purchaseMonth
-        ? credits
-        : monthlyEntries(tx, edit.purchaseMonth, review?.ownDebits);
+      edit.month === edit.purchaseMonth ? credits : monthlyEntries(tx, edit.purchaseMonth, review);
     const credit = credits.find((e) => reference(e) === edit.credit);
     const debit = debits.find((e) => reference(e) === edit.debit);
     const amountMinor = edit.amount;

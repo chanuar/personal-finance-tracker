@@ -1,0 +1,102 @@
+import { eq } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { digest } from './banking/consent';
+import { dashboard, evolution } from './dashboard';
+import { openDatabase } from './database/client';
+import { accounts, banks, transactionLinks, transactions } from './database/schema';
+import { monthlyEntries } from './monthly-summary';
+import { importStatement } from './statements/import';
+
+vi.mock('server-only', () => ({}));
+
+let db: ReturnType<typeof openDatabase>;
+const iban = 'ES' + '1'.repeat(22);
+const other = 'ES' + '2'.repeat(22);
+const transfer = 'Transferencia · ' + iban;
+const booked = {
+  accountId: 1,
+  currency: 'EUR',
+  status: 'booked',
+  bookingDate: '2027-01-15',
+} as const;
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  migrate(db, { migrationsFolder: 'drizzle' });
+  db.insert(banks).values({ country: 'ES', name: 'Test' }).run();
+  db.insert(accounts)
+    .values({ bankId: 1, currency: 'EUR', name: 'Test', ibanHash: digest(iban) })
+    .run();
+});
+
+afterEach(() => db.$client.close());
+
+function statement(...items: [number, string][]) {
+  let balance = 10000;
+  const bookingDate = '2026-12-31';
+  importStatement(db, {
+    start: bookingDate,
+    end: bookingDate,
+    fileHash: 'b'.repeat(64),
+    ibanHash: digest(other),
+    rows: items.map(([amountMinor, description]) => ({
+      bookingDate,
+      amountMinor,
+      description,
+      balanceMinor: (balance += amountMinor),
+    })),
+  });
+}
+
+test('recognizes both directions before the other account history without changing the ledger', () => {
+  db.insert(transactions)
+    .values({ ...booked, amountMinor: 75 })
+    .run();
+  statement(
+    [400, transfer],
+    [-125, 'Transferencia · ' + iban.match(/.{1,4}/g)!.join(' ')],
+    [-50, 'Coffee'],
+  );
+  const before = db.select().from(transactions).all();
+  const report = dashboard(db, '2026-12')!;
+  expect(report.rows.map((r) => r.amount)).toEqual([-50, -125, 400]);
+  expect(report.rows.slice(1)).toMatchObject([
+    { kind: 'transfer', spend: 0, flow: 0, links: [] },
+    { kind: 'transfer', income: 0, flow: 0, links: [] },
+  ]);
+  const totals = { expensesMinor: 50, incomeMinor: 0, cashFlowMinor: -50, savingsMinor: -50 };
+  expect(report.totals).toMatchObject(totals);
+  expect(evolution(db, 'EUR')[0]).toMatchObject(totals);
+  expect(JSON.stringify(report)).not.toContain(iban);
+  expect(JSON.stringify(report)).not.toContain(digest(iban));
+  expect(db.select().from(transactionLinks).all()).toEqual([]);
+  expect(db.select().from(transactions).all()).toEqual(before);
+});
+
+test('respects manual decisions and account currency even without a second history', () => {
+  statement([400, transfer], [-125, transfer], [200, transfer], [-75, transfer]);
+  db.update(transactions).set({ kindOverride: 'income' }).where(eq(transactions.id, 1)).run();
+  db.update(transactions).set({ categoryCleared: true }).where(eq(transactions.id, 2)).run();
+  db.update(transactions).set({ bizumConfirmed: true }).where(eq(transactions.id, 3)).run();
+  expect(monthlyEntries(db, null).map((e) => e.kind)).toEqual([
+    'income',
+    'expense',
+    'income',
+    'transfer',
+  ]);
+  db.update(accounts).set({ currency: 'USD' }).where(eq(accounts.id, 1)).run();
+  expect(monthlyEntries(db, null).some((e) => e.kind === 'transfer')).toBe(false);
+});
+
+test('rejects self references, multiple accounts, third parties, free text and Bizum', () => {
+  statement(
+    [100, 'Transferencia · ' + other],
+    [-200, transfer + ' ' + other],
+    [-300, 'Transferencia · ES' + '3'.repeat(22)],
+    [-400, 'Compra · ' + iban],
+    [500, transfer + ' Bizum'],
+  );
+  expect(monthlyEntries(db, null).some((e) => e.kind === 'transfer')).toBe(false);
+  expect(dashboard(db)!.totals).toMatchObject({ incomeMinor: 600, expensesMinor: 900 });
+});

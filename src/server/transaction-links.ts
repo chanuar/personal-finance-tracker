@@ -4,7 +4,13 @@ import { and, eq, sql } from 'drizzle-orm';
 import { digest } from './banking/consent';
 import { normalize, postingsWithDetails } from './classification';
 import type { openDatabase } from './database/client';
-import { accounts, banks, transactionLinks } from './database/schema';
+import {
+  accounts,
+  banks,
+  transactionLinks,
+  transactions,
+  transactionSources,
+} from './database/schema';
 
 type Database = ReturnType<typeof openDatabase>;
 type Pair = {
@@ -24,14 +30,52 @@ type Pair = {
   manual: number;
 };
 
-function mentionsAccount(text: string | null, hash: string | null) {
-  return (
-    hash &&
-    text
-      ?.toUpperCase()
-      .match(/\bES(?:\s*\d){22}\b/g)
-      ?.some((iban) => digest(iban.replace(/\s/g, '')) === hash)
+function accountHashes(text: string | null) {
+  return (text?.toUpperCase().match(/\bES(?:\s*\d){22}\b/g) ?? []).map((iban) =>
+    digest(iban.replace(/\s/g, '')),
   );
+}
+
+type Account = {
+  id: number;
+  bank: string;
+  currency: string;
+  hash: string;
+  first: string | null;
+};
+
+function statementTransfers(db: Pick<Database, 'all'>) {
+  const owned = db.all<Account>(sql`
+    select a.id, b.name bank, a.currency, a.iban_hash hash,
+      (select min(t.booking_date) from ${transactions} t where t.account_id=a.id and t.status='booked') as first
+    from ${accounts} a join ${banks} b on a.bank_id=b.id where a.iban_hash is not null
+  `);
+  const result = new Map<number, { bank: string; paired: boolean }>();
+  if (!owned.length) return result;
+  const rows = db.all<{
+    id: number;
+    account: number;
+    currency: string;
+    until: string;
+    description: string;
+  }>(sql`
+    select distinct s.transaction_id id,s.account_id account,s.currency,
+      date(s.booking_date,'+5 days') until,s.description
+    from ${transactionSources} s join ${transactions} t on t.id=s.transaction_id
+    where s.statement_id is not null and s.description like 'Transferencia · %'
+      and t.status='booked' and t.amount_minor=s.amount_minor and t.booking_date=s.booking_date
+      and not exists (select 1 from ${transactionLinks} where debit_id=t.id or credit_id=t.id)
+  `);
+  for (const row of rows) {
+    const hashes = accountHashes(row.description);
+    if (hashes.length !== 1) continue;
+    const matches = owned.filter((a) => a.currency === row.currency && a.hash === hashes[0]);
+    const account = matches[0];
+    if (!account || matches.length !== 1 || account.id === row.account) continue;
+    if (!account.first || row.until < account.first)
+      result.set(row.id, { bank: account.bank, paired: false });
+  }
+  return result;
 }
 
 function evidence(pair: Pair) {
@@ -46,8 +90,8 @@ function evidence(pair: Pair) {
   )
     return;
   if (
-    mentionsAccount(pair.creditText, pair.debitHash) ||
-    mentionsAccount(pair.debitText, pair.creditHash)
+    (pair.debitHash && accountHashes(pair.creditText).includes(pair.debitHash)) ||
+    (pair.creditHash && accountHashes(pair.debitText).includes(pair.creditHash))
   )
     return 'iban';
   if (
@@ -141,7 +185,11 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
     ...pair,
     ambiguous: counts.get(pair.debitId)! > 1 || counts.get(pair.creditId)! > 1,
   }));
-  return { ownDebits: cardDebits(cards), suggestions: pending };
+  return {
+    ownDebits: cardDebits(cards),
+    suggestions: pending,
+    ownTransfers: statementTransfers(db),
+  };
 }
 
 function validId(id: number) {
