@@ -27,16 +27,16 @@ The dashboard opens the latest month with booked transactions, preferring EUR. S
 - **Evolución** uses the same monthly totals as Resumen. **Tendencia** plots up to 3, 6 or 12 calendar months as bars or lines. Months without booked entries appear as gaps. Choose a month to open its summary. **Comparar** shows how income, spending, savings, net cash flow and categories changed between two recorded months in the same currency. The current month can still change.
 - **Movimientos** filters by bank, category, type and search text. Search includes Bizum contacts and personal descriptions. The spending and income filters show adjusted totals alongside original amounts.
 - **Cuentas** opens on **Reparto**. Select a bank or a month in its history to open **Detalle**. The charts use the last observed balance per month and currency, from a bank snapshot or a Trade Republic statement. Missing balances stay blank. A partial total includes only banks with a balance for every account in that currency. **Actividad** includes transfers in each bank's activity and excludes confirmed internal transfers from combined cash flow.
-- **Suscripciones** lists active plans across months for the selected currency. Add a plan by hand or review a suggestion. The monthly average spreads the estimated annual cost across twelve months. Archiving only stops local tracking.
+- **Suscripciones** lists active plans across months for the selected currency. Add a plan by hand or review a suggestion. The monthly average spreads the estimated annual cost across twelve months. A charge can fall just across a month boundary without moving the expected billing day. Archiving only stops local tracking.
 - **Bizum** shows incoming and outgoing payments and shared purchases. Search by sender or recipient when the bank provides a name. Open a received payment and choose **Marcar como reembolso**. Select the purchase month, find the charge and confirm all or part of the payment. **Desvincular** removes an allocation and its description. Both actions preserve the original bank records.
 
 Open a transaction and choose **Añadir descripción** to add a personal label. Each link has its own description, editable from either side. Clear the field and save to remove it. Descriptions stay in local SQLite and do not affect classification or totals.
 
 Choose **Editar categoría** to use an existing category or create one with a color. **Sin categoría** keeps a transaction uncategorized until you change it. **Restaurar clasificación automática** lets the rules decide again. In **Movimientos**, **Sin categorizar** shows expenses with a positive remaining cost and no category. Use **Seleccionar** to edit several visible transactions together.
 
-For a recognized merchant, you can separately opt in to remembering the category for new purchases and applying it to the indicated number of matching purchases in your history. This skips manual choices, including purchases explicitly left uncategorized. A batch edit only changes the selected transactions.
+For a recognized merchant, you can separately opt in to remembering the category for new purchases and applying it to the indicated number of matching purchases in your history. This skips manual choices, including purchases explicitly left uncategorized. A batch edit only changes the selected transactions. If the matching purchases change before confirmation, reload and review the selection again.
 
-The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** clears the search and hides amounts, Bizum names and personal descriptions on screen. Anyone with access to the local app can still read them. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
+The dashboard reads SQLite through a same-origin request with caching disabled. **Ocultar importes** clears the search and hides amounts, Bizum names and personal descriptions on screen. The tab remembers this choice through reloads and visits to **Configuración** using session storage. Hiding amounts also hides pending matches and preserves an open subscription draft. Anyone with access to the local app can still read the data. Use **Configuración** to manage connections. Browsing stored history works without an active bank connection.
 
 <details>
 <summary>Local storage and configuration</summary>
@@ -73,13 +73,15 @@ npm run bank
 
 Open [bank settings](https://localhost:3000/?settings=1) and connect one bank at a time. If the bank returns to localhost on your phone, paste the complete return address in the original desktop tab within ten minutes. Keep it private. Revoke access from the app or reconnect after expiry. Local history survives both actions.
 
-The dates beside each balance matter. Booked and available balances can differ, and a snapshot can predate the end of the month. Balance changes can therefore differ from the net movement of booked funds. Months with only a balance appear in **Cuentas** without creating transactions in **Resumen** or **Evolución**.
+**Por revisar** in **Cuentas → Reparto** lists possible transfer pairs and unresolved bank or PDF records with eligible matches for the selected month and currency. Check the original records before choosing a match. For repeated PDF amounts, use the position within the booking day. Linking a source can update automatic classification without creating a transaction. Confirming a transfer excludes it from combined income and spending. Leave uncertain matches pending.
+
+The dates beside each balance matter. The app uses the bank's reference date when supplied. **Captura** identifies balances dated by the time of download, including older snapshots without a reference date. Booked and available balances can differ, and a snapshot can predate the end of the month. Balance changes can therefore differ from the net movement of booked funds. Months with only a balance appear in **Cuentas** without creating transactions in **Resumen** or **Evolución**.
 
 **Cuentas** shows the last successful sync and consent status for each connected bank. If one bank fails, the page identifies it and refreshes the others. While the browser is offline, you can still browse stored history with the local server running. Automatic checks resume when connectivity returns.
 
 Subscription suggestions use the last two eligible charges from the same bank and merchant within 25 months. They allow four days of date variation and a 10% price change for monthly, quarterly, semiannual or yearly payments. Suggestions require confirmation. Forecasts use the saved price and billing date until you edit or archive the plan. They never create transactions or contact the provider.
 
-While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. Actual coverage depends on the bank.
+While the page is open, the app checks for updates. Automatic requests are spaced at least six hours apart per connection. The first download requests 90 days for imagin and the longest available history for the other banks. Later downloads overlap by seven days. Trade Republic also supports requesting the preceding 90 days after the first sync. A successful empty period advances the next history request. Actual coverage depends on the bank.
 
 </details>
 
@@ -103,7 +105,7 @@ npm run statement -- --apply
 
 If several PDFs are present, select one with `npm run statement -- --file example.pdf`. Add `--apply` to save it. Only regular files in the local statements folder are accepted.
 
-The importer identifies accounts by a hash of the IBAN. Reimporting the same file is a no-op. For overlapping statements it compares the booking date, position within the day, running balance, amount and description. It ignores whitespace when comparing descriptions and retains both original source texts. A conflict rolls back the entire import. The PDF date is treated as the booking date. Operation dates remain unknown.
+The importer identifies accounts by a hash of the IBAN. Reimporting the same file is a no-op. For overlapping statements it compares the booking date, position within the day, running balance, amount and description. Since migration 0009, new imports also record period boundaries and balances to detect omitted entries in either import order. Earlier imports retain the row checks. The importer ignores whitespace when comparing descriptions and retains both original source texts. A conflict rolls back the entire import. The PDF date is treated as the booking date. Operation dates remain unknown.
 
 </details>
 
