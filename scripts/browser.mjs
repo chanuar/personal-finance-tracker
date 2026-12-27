@@ -13,6 +13,8 @@ import {
   banks,
   transactions,
   transactionLinks,
+  statementImports,
+  transactionSources,
   balances,
 } from '../src/server/database/schema.ts';
 import { storagePaths } from '../src/server/storage.ts';
@@ -314,6 +316,57 @@ try {
       }
     }
   }
+  const reviewDb = drizzle(database);
+  try {
+    const sample = {
+      accountId: 1,
+      currency: 'EUR',
+      bookingDate: '2026-04-04',
+      status: 'booked',
+      description: 'Transferencia',
+      counterparty: 'Example Owner',
+      amountMinor: -350,
+    };
+    reviewDb
+      .insert(transactions)
+      .values([
+        { ...sample, note: 'Primera compra' },
+        { ...sample, note: 'Otra compra' },
+        { ...sample, accountId: 2, amountMinor: 350 },
+      ])
+      .run();
+    const statement = reviewDb
+      .insert(statementImports)
+      .values({ accountId: 1, fileHash: 'b'.repeat(64), importedAt: new Date() })
+      .returning()
+      .get();
+    reviewDb
+      .insert(transactionSources)
+      .values({ ...sample, statementId: statement.id, sourceKey: '2026-04-04/1/650' })
+      .run();
+  } finally {
+    reviewDb.$client.close();
+  }
+  await page.goto(url + '/#cuentas');
+  await page.reload();
+  await wait('Por revisar · 3');
+  await click('Ocultar importes');
+  assert.equal(await page.locator('.review').count(), 0);
+  await click('Mostrar importes');
+  await page.locator('.review summary').first().click();
+  await page.getByText('Posibles traspasos · 2').click();
+  for (const width of [320, 1366]) {
+    await page.setViewportSize({ width, height: 850 });
+    await scan('Revisión ' + width);
+  }
+  await page.locator('.review select').selectOption({ index: 1 });
+  await click('Vincular registro');
+  await wait('Registro vinculado');
+  await wait('Por revisar · 2');
+  await page.locator('.review input[type=radio]').first().check();
+  await click('Confirmar pareja');
+  await wait('Traspaso confirmado');
+  await page.locator('.review').waitFor({ state: 'detached' });
   await page.goto(url + '/?settings=1');
   await scan('Configuración');
   assert.deepEqual(issues, []);
