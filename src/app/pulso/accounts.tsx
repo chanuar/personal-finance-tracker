@@ -49,7 +49,7 @@ const sources = {
   bank: 'Banco',
   mixed: 'Varios saldos',
 };
-function stamp({ point }: Account) {
+function stamp(point: Account['point']) {
   return point
     ? sources[point.source] + (point.observed ? ' · Captura ' : ' · ') + date(point.date)
     : 'Sin saldo registrado';
@@ -181,11 +181,18 @@ function Allocation({
 function Coverage({ data, v, inspect }: { data: Account[] } & Pick<Props, 'v' | 'inspect'>) {
   const year = v.month.slice(0, 4);
   const months = Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0'));
+  const types = new Set(
+    data.flatMap(({ series }) =>
+      months.flatMap((m) => (series[m] ? [sources[series[m].source]] : [])),
+    ),
+  );
   return (
     <section>
       <h2>Histórico de saldos</h2>
       <div className="coverage">
-        <span>{year}</span>
+        <span>
+          {year} · {v.currency}
+        </span>
         {months.map((m) => (
           <span key={m}>{name(m)[0]}</span>
         ))}
@@ -193,23 +200,35 @@ function Coverage({ data, v, inspect }: { data: Account[] } & Pick<Props, 'v' | 
           <div key={bank} style={bankColor(bank)}>
             <b>{bank}</b>
             {months.map((m) => {
-              const label =
-                bank + ', ' + period(m).toLowerCase() + (series[m] ? '' : ' · Sin datos');
+              const point = series[m];
+              const label = [bank, period(m).toLowerCase(), v.currency, stamp(point)].join(' · ');
               return (
                 <button
                   key={m}
                   title={label}
                   aria-label={label}
-                  disabled={!series[m]}
+                  disabled={!point}
                   aria-pressed={v.month === m}
                   onClick={() => inspect(bank, m)}
-                />
+                >
+                  <i>{point && sources[point.source][0]}</i>
+                </button>
               );
             })}
           </div>
         ))}
       </div>
-      <small>El gris indica meses sin saldo registrado. Elige un mes para ver el detalle.</small>
+      <small>
+        {types.size ? (
+          <>
+            {Array.from(types, (type) => type[0] + ' · ' + type).join(' / ')}
+            <br />
+            Selecciona una letra para ver el detalle. Las celdas vacías indican que falta el saldo.
+          </>
+        ) : (
+          'Sin saldos registrados este año para esta moneda.'
+        )}
+      </small>
     </section>
   );
 }
@@ -412,7 +431,7 @@ function Overview({ data, v, browse, inspect, hidden, review }: { data: Account[
                     ? rows.length
                       ? rows.length + ' ' + (rows.length === 1 ? 'movimiento' : 'movimientos')
                       : 'Sin movimientos'
-                    : stamp(a)}
+                    : stamp(point)}
                 </small>
               </span>
             </span>
@@ -556,7 +575,7 @@ export function Accounts(props: Props) {
           />
         )}
         <small>
-          {stamp(a)}
+          {stamp(point)}
           {!hidden &&
             count < months.length &&
             (count

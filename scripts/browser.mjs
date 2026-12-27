@@ -96,7 +96,8 @@ try {
           accountId,
           amountMinor: accountId === 1 ? 95000 : 25000,
           currency,
-          kind: 'ITBD',
+          kind: accountId === 1 ? 'ITBD' : 'ITAV',
+          referenceDate: accountId === 1 ? null : '2026-03-04',
           capturedAt: new Date('2026-03-05T12:00:00'),
         })),
       )
@@ -314,6 +315,20 @@ try {
       if (tab === 'Cuentas') {
         assert.match(await page.locator('.allocation .big').innerText(), /1\.295,00/);
         assert.equal(await page.locator('.accountPair .entry').count(), 1);
+        const history = page.locator('.coverage');
+        assert.ok(await history.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        const cell = (name) => history.getByRole('button', { name });
+        const booked = cell(/imagin · marzo de 2026 · EUR · Contable · Captura 5 mar/);
+        const available = cell(/Revolut · marzo de 2026 · EUR · Disponible · 4 mar/);
+        const gap = cell(/imagin · abril de 2026 · EUR · Sin saldo registrado/);
+        assert.equal(await booked.innerText(), 'C');
+        assert.equal(await available.innerText(), 'D');
+        assert.equal(
+          await cell(/Trade Republic · marzo de 2026 · EUR · Extracto/).innerText(),
+          'E',
+        );
+        assert.ok(await gap.isDisabled());
+        assert.equal(await gap.innerText(), '');
       }
       if (tab === 'Evolución' && width === 1366) {
         await click('3 meses');

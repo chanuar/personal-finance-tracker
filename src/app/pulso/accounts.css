@@ -212,8 +212,18 @@
     .coverage b {
       grid-column: 1/-1;
     }
-    .coverage button:before {
+    .coverage button i {
       margin-inline: 2px;
+    }
+  }
+  @container (max-width: 296px) {
+    .coverage {
+      margin-left: -12px;
+      padding-inline: 1px;
+    }
+    .coverage span:first-child,
+    .coverage b {
+      padding-left: 11px;
     }
   }
   .coverage div {
@@ -225,21 +235,25 @@
   .coverage button {
     height: 30px;
   }
-  .coverage button:before {
-    content: '';
+  .coverage button i {
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    font-style: normal;
     background: var(--c);
     opacity: 0.85;
     width: 100%;
-    height: 15px;
+    height: 20px;
     border-radius: 3px;
   }
   .coverage button:disabled {
     opacity: 1;
   }
-  .coverage button:disabled:before {
+  .coverage button:disabled i {
     background: #292c30;
   }
-  .coverage button[aria-pressed='true']:enabled:before {
+  .coverage button[aria-pressed='true']:enabled i {
     outline: 1px solid var(--fg);
     outline-offset: 1px;
   }
@@ -309,7 +323,7 @@
       transform: translateX(2px);
       color: var(--hi);
     }
-    .coverage button:enabled:hover:before {
+    .coverage button:enabled:hover i {
       opacity: 1;
       outline: 1px solid currentColor;
     }
