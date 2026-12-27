@@ -32,6 +32,10 @@ const editable = (e: Entry) =>
   e.kind !== 'transfer' && e.kind !== 'investment' && !!(e.income || e.spend);
 const learnable = (e: Entry) => editable(e) && !!e.merchant;
 
+function canPair(entry: Entry) {
+  return entry.kind !== 'transfer' || entry.manualTransfer;
+}
+
 function categoryOptions(tx: Pick<Database, 'select'>) {
   const saved = tx
     .select({ name: categories.name, color: categories.color })
@@ -197,12 +201,12 @@ export function dashboard(
         [debitId, creditId],
       ] as const) {
         const index = positions.get(source);
-        if (index === undefined || entries[index]!.kind === 'transfer') continue;
+        if (index === undefined || !canPair(entries[index]!)) continue;
         const { date } = tx.get<{ date: string }>(
           sql`select booking_date as date from ${transactions} where id=${target}`,
         )!;
         const other = related(target, date);
-        if (other.kind === 'transfer') continue;
+        if (!canPair(other)) continue;
         if (ambiguous) {
           if (source === creditId && positions.has(debitId)) continue;
           const local = entries[index]!;
@@ -516,8 +520,8 @@ export function editLink(db: Database, edit: LinkEdit) {
     if (review) {
       if (
         amountMinor !== credit.amountMinor ||
-        credit.kind === 'transfer' ||
-        debit.kind === 'transfer' ||
+        !canPair(credit) ||
+        !canPair(debit) ||
         !review.suggestions.some(
           (p) =>
             p.ambiguous === (edit.action === 'pair') &&

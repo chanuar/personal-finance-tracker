@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { digest } from './banking/consent';
-import { dashboard, editOwnership, evolution } from './dashboard';
+import { dashboard, editOwnership, editLink, evolution } from './dashboard';
 import { openDatabase } from './database/client';
 import { accounts, banks, transactionLinks, transactions } from './database/schema';
 import { monthlyEntries } from './monthly-summary';
@@ -112,6 +112,58 @@ test('remembers a one-sided transfer and allows undo without changing the source
   expect(updated.totals).toMatchObject({ incomeMinor: 550, expensesMinor: 0, cashFlowMinor: 550 });
   expect(editOwnership(db, { ...edit, entry: updated.rows[2]!.ref, own: false })).toBe(true);
   expect(report()).toEqual(before);
+});
+
+test('suggests a later transfer for a marked debit but never a same-price purchase', () => {
+  statement([-475, 'Transferencia · Example']);
+  const before = dashboard(db)!;
+  expect(
+    editOwnership(db, {
+      action: 'ownership',
+      month: before.month,
+      entry: before.rows[0]!.ref,
+      own: true,
+    }),
+  ).toBe(true);
+  db.insert(transactions)
+    .values([
+      {
+        ...booked,
+        bookingDate: '2027-01-02',
+        amountMinor: 475,
+        description: 'Transferencia recibida',
+      },
+      { ...booked, bookingDate: '2027-01-02', amountMinor: 475, description: 'Payment' },
+    ])
+    .run();
+  const after = dashboard(db)!;
+  const [unrelated, credit] = after.rows;
+  expect(unrelated!.transfer).toBeUndefined();
+  expect(credit!.transfer).toBeDefined();
+  const edit = {
+    action: 'transfer' as const,
+    month: after.month,
+    purchaseMonth: before.month,
+    credit: credit!.ref,
+    debit: credit!.transfer!.ref,
+    amount: 475,
+  };
+  expect(editLink(db, edit)).toBe(true);
+  expect(dashboard(db)!.totals.incomeMinor).toBe(475);
+  const target = dashboard(db)!.rows[1]!;
+  expect(
+    editLink(db, {
+      ...edit,
+      action: 'unlink',
+      credit: target.ref,
+      debit: target.links[0]!.otherRef!,
+    }),
+  ).toBe(true);
+  expect(dashboard(db, before.month)!.rows[0]).toMatchObject({
+    kind: 'transfer',
+    manualTransfer: true,
+    links: [],
+  });
 });
 
 test('rejects self references, multiple accounts, third parties, free text and Bizum', () => {

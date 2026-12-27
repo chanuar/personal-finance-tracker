@@ -28,6 +28,7 @@ type Pair = {
   creditBank: string;
   sameDay: number;
   manual: number;
+  marked: number;
 };
 
 function accountHashes(text: string | null) {
@@ -78,6 +79,10 @@ function statementTransfers(db: Pick<Database, 'all'>) {
   return result;
 }
 
+function transferText(text: string | null) {
+  return /^(TRANSFERENCIA|TRASPASO|TRANSFER)\b/.test(normalize(text));
+}
+
 function evidence(pair: Pair) {
   const from = normalize(pair.debitParty);
   const to = normalize(pair.creditParty);
@@ -94,6 +99,14 @@ function evidence(pair: Pair) {
     (pair.creditHash && accountHashes(pair.debitText).includes(pair.creditHash))
   )
     return 'iban';
+  if (
+    pair.marked &&
+    transferText(pair.debitText) &&
+    transferText(pair.creditText) &&
+    !accountHashes(pair.debitText).length &&
+    !accountHashes(pair.creditText).length
+  )
+    return 'marked';
   if (
     pair.creditBank === 'Revolut' &&
     /\bREVOLUT\b/.test(debit) &&
@@ -147,6 +160,7 @@ export function reviewTransfers(db: Pick<Database, 'all'>) {
       d.bank_details as debitBankText, c.bank_details as creditBankText,
       a.iban_hash as debitHash, b.iban_hash as creditHash, bank.name as creditBank,
       source.name as debitBank, d.booking_date = c.booking_date as sameDay,
+      (d.kind_override is 'transfer' or c.kind_override is 'transfer') as marked,
       (c.kind_override is not null or d.kind_override is not null
         or c.category_origin is 'manual' or d.category_origin is 'manual'
         or c.category_cleared or d.category_cleared) as manual
