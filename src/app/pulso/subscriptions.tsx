@@ -147,8 +147,8 @@ export default function Subscriptions({
           {notice}
         </p>
       )}
-      {draft && !hidden && (
-        <div className="link-editor plan">
+      {draft && (
+        <div className="link-editor plan" hidden={hidden}>
           <form
             key={draft.ref ?? 'new'}
             autoComplete="off"

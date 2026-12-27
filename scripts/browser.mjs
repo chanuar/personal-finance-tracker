@@ -263,6 +263,12 @@ try {
   await click('Guardar');
   await wait('Revisa el importe y los decimales de la cuota.');
   await fee.fill('7,50');
+  await click('Ocultar importes');
+  assert.equal(await page.getByLabel('Servicio').isVisible(), false);
+  assert.equal(await fee.isVisible(), false);
+  await click('Mostrar importes');
+  assert.equal(await page.getByLabel('Servicio').inputValue(), 'Nube');
+  assert.equal(await fee.inputValue(), '7,50');
   await scan('Alta de suscripción');
   await click('Guardar');
   await wait('Suscripción guardada.');
