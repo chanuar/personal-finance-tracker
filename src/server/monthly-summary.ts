@@ -76,11 +76,12 @@ function exchanges(rows: Entry[]) {
 
 export function monthlyEntries(
   db: Pick<Database, 'transaction'>,
-  month: string,
+  month: string | null,
   ownDebits?: Set<number>,
 ) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid month');
-  const start = month + '-01';
+  if (month !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+    throw new RangeError('Invalid month');
+  const start = month && month + '-01';
   return db.transaction((tx) => {
     const saved = tx
       .select({
@@ -110,8 +111,12 @@ export function monthlyEntries(
           and (debit_id = t.id or credit_id = t.id)), 0) as allocated
       from ${postingsWithDetails} t left join ${categories} c on t.category_id = c.id
       join ${accounts} a on a.id = t.account_id join ${banks} b on b.id = a.bank_id
-      where t.status = 'booked' and t.booking_date >= ${start}
-        and t.booking_date < date(${start}, '+1 month')
+      where t.status = 'booked' ${
+        start
+          ? sql`and t.booking_date >= ${start}
+        and t.booking_date < date(${start}, '+1 month')`
+          : sql``
+      }
       order by t.currency, t.booking_date, t.id
     `);
     const converted = exchanges(rows);

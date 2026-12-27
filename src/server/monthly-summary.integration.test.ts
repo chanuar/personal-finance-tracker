@@ -483,6 +483,8 @@ test('requires a unique Revolut exchange with both currencies and keeps the orig
   expect(dashboard(db)!.rows).toMatchObject([
     { name: 'Cambio de divisas', amount: -1600, flow: 0, spend: 0, kind: 'transfer' },
   ]);
+  expect(evolution(db, 'EUR')).toMatchObject([{ expensesMinor: 0, cashFlowMinor: 0 }]);
+  expect(evolution(db, 'USD')).toMatchObject([{ incomeMinor: 1750, cashFlowMinor: 1750 }]);
   expect(dashboard(db, '2026-12', 'USD')!.totals).toMatchObject({
     incomeMinor: 1750,
     cashInMinor: 1750,

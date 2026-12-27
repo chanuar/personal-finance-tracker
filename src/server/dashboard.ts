@@ -68,21 +68,17 @@ function categoryName(entry: Entry) {
 }
 
 export function evolution(db: Database, currency: string) {
-  return db.transaction((tx) => {
-    const months = tx.all<{ month: string }>(sql`
-      select distinct substr(booking_date,1,7) as month from ${transactions}
-      where status='booked' and currency=${currency} order by month
-    `);
-    const { ownDebits } = reviewTransfers(tx);
-    return months.map(({ month }) => {
-      const entries = monthlyEntries(tx, month, ownDebits)
-        .filter((entry) => entry.currency === currency)
-        .map((entry) => ({ ...entry, category: categoryName(entry) }));
+  const entries = monthlyEntries(db, null)
+    .filter((entry) => entry.currency === currency)
+    .map((entry) => ({ ...entry, category: categoryName(entry) }));
+  return Array.from(
+    Map.groupBy(entries, (entry) => entry.date.slice(0, 7)),
+    ([month, rows]) => {
       const { incomeMinor, expensesMinor, savingsMinor, cashFlowMinor, spendingByCategory } =
-        summarize(entries)[0]!;
+        summarize(rows)[0]!;
       return { month, incomeMinor, expensesMinor, savingsMinor, cashFlowMinor, spendingByCategory };
-    });
-  });
+    },
+  );
 }
 
 export type EvolutionMonth = ReturnType<typeof evolution>[number];
