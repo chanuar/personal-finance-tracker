@@ -267,6 +267,7 @@ export function dashboard(
         canMarkTransfer: entry.canMarkTransfer,
         pending: spend > 0 && !category,
         categoryOrigin: entry.categoryOrigin,
+        recurring: entry.recurring,
         sameMerchant: count,
         historyRef: count ? fingerprints.get(entry.merchant) : undefined,
         variable: /^(casa|vivienda|alquiler|hipoteca)$/i.test(category ?? '') ? 0 : spend,

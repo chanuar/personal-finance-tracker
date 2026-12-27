@@ -198,6 +198,7 @@ export function detail(
               {r.categoryOrigin && (
                 <small className="category-origin">
                   {r.categoryOrigin === 'manual' ? 'Manual' : 'Automática'}
+                  {r.recurring && ' · Pago mensual'}
                 </small>
               )}
             </>,

@@ -11,6 +11,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import {
   accounts,
   banks,
+  categories,
   transactions,
   transactionLinks,
   statementImports,
@@ -372,6 +373,21 @@ try {
       .insert(transactionSources)
       .values({ ...sample, statementId: statement.id, sourceKey: '2026-04-04/1/650' })
       .run();
+    const equipment = reviewDb.insert(categories).values({ name: 'Equipo' }).returning().get();
+    reviewDb
+      .insert(transactions)
+      .values(
+        ['2026-02-12', '2026-03-12', '2026-04-14'].map((bookingDate, index) => ({
+          ...sample,
+          bookingDate,
+          amountMinor: -8500,
+          description: 'Cuota préstamo',
+          counterparty: 'Example Lender',
+          categoryId: index < 2 ? equipment.id : null,
+          categoryOrigin: index < 2 ? 'manual' : null,
+        })),
+      )
+      .run();
   } finally {
     reviewDb.$client.close();
   }
@@ -396,6 +412,16 @@ try {
   await click('Confirmar pareja');
   await wait('Traspaso confirmado');
   await page.locator('.review').waitFor({ state: 'detached' });
+  await click('Movimientos');
+  await page.locator('button.row').filter({ hasText: 'Financiación' }).click();
+  await wait('Automática · Pago mensual');
+  assert.match(await page.locator('dialog').innerText(), /Equipo/);
+  assert.doesNotMatch(await page.locator('dialog').innerText(), /Example Lender/);
+  for (const width of [1366, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await scan('Pago mensual ' + width);
+  }
+  await page.keyboard.press('Escape');
   await page.goto(url + '/?settings=1');
   await scan('Configuración');
   assert.deepEqual(issues, []);
